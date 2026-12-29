@@ -1,4 +1,4 @@
-namespace coagulate
+namespace coagulate_cli
 
 @derive(Copy, Eq)
 priv enum Cmd {
@@ -20,7 +20,7 @@ priv struct CliArgs {
 
 priv fn help_text() -> str {
     let out = std.bytes.Bytes.with_capacity(1200)
-    out.push_str("coagulate v$VERSION — Zod-Style Runtime Schema Validation & JSON Schema 2020-12 for Blood\n\n")
+    out.push_str("coagulate v${coagulate.VERSION} — Zod-Style Runtime Schema Validation & JSON Schema 2020-12 for Blood\n\n")
     out.push_str("USAGE:\n")
     out.push_str("  coagulate check  <package|user> <JSON|FILE> [--json]   Validate JSON payload against schema\n")
     out.push_str("  coagulate schema <package|user> [-o schema.json]       Emit JSON Schema 2020-12 document\n")
@@ -34,7 +34,7 @@ priv fn help_text() -> str {
     out.to_str() ?? ""
 }
 
-priv fn parse_cli(args: [str]) -> CliArgs fails { CoagulateError } {
+priv fn parse_cli(args: [str]) -> CliArgs fails { coagulate.CoagulateError } {
     let out = CliArgs {}
     if args.len() == 0 { return out }
     let first = args[0]
@@ -44,7 +44,7 @@ priv fn parse_cli(args: [str]) -> CliArgs fails { CoagulateError } {
     else if first == "mcp" { out.cmd = .Mcp; return out }
     else if first == "help" || first == "-h" || first == "--help" { out.cmd = .Help; return out }
     else if first == "version" || first == "-V" || first == "--version" { out.cmd = .Version; return out }
-    else { fail CoagulateError { message: "unknown command '$first' (try `coagulate --help`)" } }
+    else { fail coagulate.CoagulateError { message: "unknown command '$first' (try `coagulate --help`)" } }
 
     let pos: u64 = 0
     let i: u64 = 1
@@ -55,10 +55,10 @@ priv fn parse_cli(args: [str]) -> CliArgs fails { CoagulateError } {
         else if a == "--json" { out.json_out = true }
         else if a == "-o" || a == "--out" {
             i += 1
-            if i >= args.len() { fail CoagulateError { message: "$a requires a file path" } }
+            if i >= args.len() { fail coagulate.CoagulateError { message: "$a requires a file path" } }
             out.out_path = args[i].clone()
         } else if a.starts_with("-") {
-            fail CoagulateError { message: "unknown option '$a'" }
+            fail coagulate.CoagulateError { message: "unknown option '$a'" }
         } else {
             if pos == 0 { out.arg1 = a.clone() }
             else if pos == 1 { out.arg2 = a.clone() }
@@ -79,7 +79,7 @@ priv fn write_stdout(s: str) needs { std.sys.Stdio } {
 priv fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let raw_args = std.os.args()
     let cli = parse_cli(raw_args.view_of()) catch {
-        CoagulateError { message } => {
+        coagulate.CoagulateError { message } => {
             std.sys.Stdio.eprintln("coagulate: error: $message")
             return 2
         }
@@ -87,14 +87,14 @@ priv fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
 
     match cli.cmd {
         .Help => { write_stdout(help_text()); return 0 }
-        .Version => { write_stdout("coagulate $VERSION\n"); return 0 }
+        .Version => { write_stdout("coagulate ${coagulate.VERSION}\n"); return 0 }
         .Mcp => return run_mcp_server()
         .SchemaCmd => {
             let sname = if cli.arg1.is_empty() { "package" } else { cli.arg1.clone() }
-            let schema = resolve_preset(sname) catch {
-                CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
+            let schema = coagulate.resolve_preset(sname) catch {
+                coagulate.CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
             }
-            let js = to_json_schema(schema)
+            let js = coagulate.to_json_schema(schema)
             if cli.out_path.is_empty() {
                 write_stdout("$js\n")
                 return 0
@@ -110,10 +110,10 @@ priv fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                 std.sys.Stdio.eprintln("coagulate: usage: coagulate format <email|url|uuid|date|slug|semver> <VALUE>")
                 return 2
             }
-            let fmt = parse_format(cli.arg1) catch {
-                CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
+            let fmt = coagulate.parse_format(cli.arg1) catch {
+                coagulate.CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
             }
-            let ok = check_string_format(fmt, cli.arg2)
+            let ok = coagulate.check_string_format(fmt, cli.arg2)
             let badge = if ok { "✓ valid" } else { "✗ invalid" }
             write_stdout("$badge ${cli.arg1}: ${cli.arg2}\n")
             return if ok { 0 } else { 1 }
@@ -123,8 +123,8 @@ priv fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                 std.sys.Stdio.eprintln("coagulate: usage: coagulate check <package|user> <JSON|FILE>")
                 return 2
             }
-            let schema = resolve_preset(cli.arg1) catch {
-                CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
+            let schema = coagulate.resolve_preset(cli.arg1) catch {
+                coagulate.CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
             }
             let payload = cli.arg2.clone()
             let is_file = std.sys.Fs.exists(payload) ?? false
@@ -134,7 +134,7 @@ priv fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                     std.Malformed { .. } => { std.sys.Stdio.eprintln("coagulate: file '${cli.arg2}' is not valid UTF-8"); return 1 }
                 }
             }
-            let rep = validate_json(schema, payload)
+            let rep = coagulate.validate_json(schema, payload)
             if cli.json_out {
                 let buf = std.bytes.Bytes.with_capacity(512)
                 std.json.encode_pretty_into(rep, std.json.PrettyOptions { indent: 2 }, mut buf)

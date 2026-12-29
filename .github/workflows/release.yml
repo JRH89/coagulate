@@ -38,7 +38,7 @@ jobs:
           blood test
           blood check
           blood lint
-          blood build -o coagulate
+          blood build coagulate_cli.main -o coagulate
           ./coagulate --version
           tar -czf "coagulate-linux-x86_64.tar.gz" coagulate
 
@@ -68,7 +68,7 @@ jobs:
           blood test
           blood check
           blood lint
-          blood build -o coagulate
+          blood build coagulate_cli.main -o coagulate
           ./coagulate --version
           tar -czf "coagulate-macos-arm64.tar.gz" coagulate
 

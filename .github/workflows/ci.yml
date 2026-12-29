@@ -23,7 +23,7 @@ jobs:
           blood test
           blood check
           blood lint
-          blood build -o coagulate
+          blood build coagulate_cli.main -o coagulate
           ./coagulate --version
           ./coagulate schema package -o /tmp/package.schema.json
           python3 -c 'import json; d=json.load(open("/tmp/package.schema.json")); assert "2020-12" in d["$schema"]'

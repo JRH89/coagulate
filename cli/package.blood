@@ -1,0 +1,6 @@
+Package {
+    name: "coagulate_cli"
+    version: "1.0.1"
+    entry: "coagulate_cli.main"
+    deps: [Dep { name: "coagulate" }]
+}

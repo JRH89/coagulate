@@ -1,5 +1,5 @@
 Package {
     name: "coagulate"
-    version: "1.0.0"
-    entry: "coagulate.main"
+    version: "1.0.1"
+    caps: []
 }

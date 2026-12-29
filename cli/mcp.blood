@@ -1,4 +1,4 @@
-namespace coagulate
+namespace coagulate_cli
 
 priv fn extract_id(cur: std.json.Cursor) -> str {
     let opt_res = try cur.opt_field("id")
@@ -57,7 +57,7 @@ pub fn handle_mcp_request(line: str) -> Option<str> {
     if method == "notifications/initialized" || method == "notifications/cancelled" { return .None }
     if method == "ping" { return .Some(rpc_ok(id_raw, "{}")) }
     if method == "initialize" {
-        return .Some(rpc_ok(id_raw, "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"coagulate\",\"version\":\"$VERSION\"}}"))
+        return .Some(rpc_ok(id_raw, "{\"protocolVersion\":\"2024-11-05\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"coagulate\",\"version\":\"${coagulate.VERSION}\"}}"))
     }
     if method == "tools/list" {
         let tools = "{\"tools\":[{\"name\":\"coagulate_validate\",\"description\":\"Validate a JSON payload against a built-in schema (package or user) and return all field-level issues.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"schema\":{\"type\":\"string\",\"description\":\"Preset schema name: package or user\"},\"json\":{\"type\":\"string\",\"description\":\"JSON payload string to validate\"}},\"required\":[\"schema\",\"json\"]}},{\"name\":\"coagulate_json_schema\",\"description\":\"Export a JSON Schema 2020-12 document for a preset schema (package or user).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"schema\":{\"type\":\"string\"}},\"required\":[\"schema\"]}},{\"name\":\"coagulate_check_format\",\"description\":\"Check a string against a built-in format validator (email, url, uuid, date, slug, semver).\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"format\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"format\",\"value\"]}}]}"
@@ -73,26 +73,26 @@ pub fn handle_mcp_request(line: str) -> Option<str> {
         if name == "coagulate_validate" {
             let sname = match args { .Some(a) => a.str_or("schema", "package") ?? "package", .None => "package" }
             let payload = match args { .Some(a) => a.str_or("json", "") ?? "", .None => "" }
-            let schema = resolve_preset(sname) catch {
-                CoagulateError { message } => return .Some(mcp_tool_result(id_raw, message, true))
+            let schema = coagulate.resolve_preset(sname) catch {
+                coagulate.CoagulateError { message } => return .Some(mcp_tool_result(id_raw, message, true))
             }
-            let rep = validate_json(schema, payload)
+            let rep = coagulate.validate_json(schema, payload)
             return .Some(mcp_tool_result(id_raw, std.json.encode(rep), false))
         }
         if name == "coagulate_json_schema" {
             let sname = match args { .Some(a) => a.str_or("schema", "package") ?? "package", .None => "package" }
-            let schema = resolve_preset(sname) catch {
-                CoagulateError { message } => return .Some(mcp_tool_result(id_raw, message, true))
+            let schema = coagulate.resolve_preset(sname) catch {
+                coagulate.CoagulateError { message } => return .Some(mcp_tool_result(id_raw, message, true))
             }
-            return .Some(mcp_tool_result(id_raw, to_json_schema(schema), false))
+            return .Some(mcp_tool_result(id_raw, coagulate.to_json_schema(schema), false))
         }
         if name == "coagulate_check_format" {
             let fmt_raw = match args { .Some(a) => a.str_or("format", "") ?? "", .None => "" }
             let val = match args { .Some(a) => a.str_or("value", "") ?? "", .None => "" }
-            let fmt = parse_format(fmt_raw) catch {
-                CoagulateError { message } => return .Some(mcp_tool_result(id_raw, message, true))
+            let fmt = coagulate.parse_format(fmt_raw) catch {
+                coagulate.CoagulateError { message } => return .Some(mcp_tool_result(id_raw, message, true))
             }
-            let ok = check_string_format(fmt, val)
+            let ok = coagulate.check_string_format(fmt, val)
             return .Some(mcp_tool_result(id_raw, "{\"format\":\"$fmt_raw\",\"valid\":$ok}", false))
         }
         return .Some(rpc_err(id_raw, -32601, "unknown tool: $name"))
@@ -113,8 +113,8 @@ pub fn run_mcp_server() -> u8 needs { std.sys.Stdio } {
         while true {
             let nl = buf.find("\n") ?? buf.len()
             if nl >= buf.len() { break }
-            let line = slice_str(buf, 0, nl)
-            buf = slice_str(buf, nl + 1, buf.len())
+            let line = coagulate.slice_str(buf, 0, nl)
+            buf = coagulate.slice_str(buf, nl + 1, buf.len())
             if handle_mcp_request(line) is .Some(resp) {
                 let raw = std.bytes.of_str(resp)
                 if (try std.sys.Stdio.write_out(raw.view_of())).is_err() {

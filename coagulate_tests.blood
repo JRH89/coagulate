@@ -2,6 +2,9 @@ namespace coagulate
 
 test "built-in format validators cover email, url, uuid, iso_date, slug, and semver" {
     assert(is_valid_email("dev@blood-lang.org"))
+    assert(is_valid_email("a@b.co"))
+    assert(!is_valid_email("a@b.c"))
+    assert(!is_valid_email("dev @blood.org"))
     assert(!is_valid_email("not-an-email"))
     assert(!is_valid_email("a@b"))
 
@@ -10,15 +13,22 @@ test "built-in format validators cover email, url, uuid, iso_date, slug, and sem
     assert(!is_valid_url("ftp://example.com"))
 
     assert(is_valid_uuid("550e8400-e29b-41d4-a716-446655440000"))
+    assert(is_valid_uuid("ABCDEF09-abcd-ef01-2345-6789ABCDEF01"))
+    assert(!is_valid_uuid("550e8400-e29b-41d4-a716-44665544000g"))
+    assert(!is_valid_uuid("550e8400-e29b-41d4-a716-44665544000G"))
     assert(!is_valid_uuid("550e8400-e29b-41d4-a716-notauuid"))
 
     assert(is_valid_iso_date("2026-12-29"))
     assert(!is_valid_iso_date("2026-13-01"))
     assert(!is_valid_iso_date("29-12-2026"))
 
+    assert(is_valid_slug("a-z-09"))
     assert(is_valid_slug("blood-dev-tools"))
     assert(!is_valid_slug("Bad_Slug!"))
     assert(!is_valid_slug("-leading"))
+
+    assert(is_ascii_identifier("AZaz_09-ok"))
+    assert(!is_ascii_identifier("bad!id"))
 
     assert(is_valid_semver("1.0.0"))
     assert(is_valid_semver("0.0.25-alpha.1"))
