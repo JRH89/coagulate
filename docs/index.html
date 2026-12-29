@@ -1,0 +1,1483 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>coagulate — Zod-Style Runtime Schema Validation &amp; JSON Schema 2020-12 for Blood</title>
+  <meta name="description" content="Zod for the Blood programming language. Pure-Blood composable runtime JSON schema validation, nested objects, strict mode, 6 zero-regex format validators, JSON Schema 2020-12 generator, CLI, and MCP server in 535 KB with 0 external dependencies." />
+  <meta property="og:title" content="coagulate — Zod-Style Schema Validation &amp; JSON Schema 2020-12 for Blood" />
+  <meta property="og:description" content="All-issues-in-one-pass JSON schema validation, nested objects, strict mode, 6 format validators (email, url, uuid, date, slug, semver), JSON Schema 2020-12 export, and MCP server in 535 KB." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://jrh89.github.io/coagulate/" />
+  <meta property="og:image" content="https://jrh89.github.io/coagulate/assets/social-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:image" content="https://jrh89.github.io/coagulate/assets/social-preview.png" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-60 -75 120 150'%3E%3Cpath d='M0 -68 C18 -36 50 -4 50 24 A50 50 0 1 1 -50 24 C-50 -4 -18 -36 0 -68 Z' fill='%23e11d48'/%3E%3Cpath d='M-13 26 L-3 36 L15 14' stroke='%2334d399' stroke-width='9' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #070709;
+      --bg-elev: #0e0e13;
+      --card: rgba(16, 16, 22, 0.84);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hi: rgba(225, 29, 72, 0.45);
+      --crimson: #e11d48;
+      --rose: #fb7185;
+      --blood: #9f1239;
+      --emerald: #10b981;
+      --cyan: #22d3ee;
+      --amber: #f59e0b;
+      --white: #fafafa;
+      --zinc300: #d4d4d8;
+      --zinc400: #a1a1aa;
+      --zinc500: #71717a;
+      --sans: 'Inter', system-ui, -apple-system, sans-serif;
+      --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html {
+      scroll-behavior: smooth;
+      background: var(--bg);
+      color: var(--white);
+      font-family: var(--sans);
+      scrollbar-width: none;
+    }
+    html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+    @media (pointer: fine) {
+      html, body, a, button, input, .card, .mut-tab, .sim-btn, .copy-btn, .suite-card, .demo-banner-link { cursor: none !important; }
+    }
+
+    /* Full-screen FX canvas for blood splashes & droplet trails */
+    #fx-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      z-index: 9998;
+    }
+
+    /* Custom Glossy Blood Drop Cursor */
+    #blood-cursor {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 30px;
+      height: 38px;
+      pointer-events: none;
+      z-index: 10000;
+      transform: translate(-50%, -20%);
+      filter: drop-shadow(0 0 10px rgba(225, 29, 72, 0.85));
+      transition: width 0.14s ease, height 0.14s ease, filter 0.14s ease;
+      will-change: transform;
+    }
+    #blood-cursor.hovering {
+      width: 38px;
+      height: 48px;
+      filter: drop-shadow(0 0 18px rgba(251, 113, 133, 1));
+    }
+    #blood-cursor.clicking {
+      width: 24px;
+      height: 30px;
+    }
+    @media (pointer: coarse) {
+      #blood-cursor { display: none; }
+    }
+
+    /* Custom Syringe-Tube Scrollbar */
+    #syringe-nav {
+      position: fixed;
+      right: 4px;
+      top: 8px;
+      bottom: 8px;
+      z-index: 9990;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      user-select: none;
+      padding: 0;
+    }
+    .syr-plunger-cap {
+      width: 18px;
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, #52525b, #e4e4e7 45%, #71717a);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+      position: relative;
+      z-index: 3;
+      flex-shrink: 0;
+      transition: transform 0.08s linear;
+    }
+    .syr-rod {
+      width: 3.5px;
+      height: 16px;
+      background: linear-gradient(90deg, #3f3f46, #d4d4d8 50%, #52525b);
+      margin-bottom: -1px;
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+    }
+    .syr-flange {
+      width: 22px;
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.18), rgba(255,255,255,0.55), rgba(255,255,255,0.18));
+      border: 1px solid rgba(255,255,255,0.22);
+      z-index: 4;
+      flex-shrink: 0;
+    }
+    .syr-barrel {
+      position: relative;
+      width: 13px;
+      flex: 1;
+      min-height: 120px;
+      border-radius: 3px 3px 5px 5px;
+      background: linear-gradient(90deg,
+        rgba(255, 255, 255, 0.14) 0%,
+        rgba(255, 255, 255, 0.03) 30%,
+        rgba(255, 255, 255, 0.02) 70%,
+        rgba(255, 255, 255, 0.15) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow:
+        inset 0 0 8px rgba(0, 0, 0, 0.7),
+        0 0 18px rgba(225, 29, 72, 0.22);
+      overflow: hidden;
+    }
+    .syr-liquid {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 8%;
+      background: linear-gradient(180deg, #fb7185 0%, #e11d48 16%, #9f1239 75%, #4c0519 100%);
+      box-shadow: 0 0 14px rgba(225, 29, 72, 0.85);
+      transition: height 0.08s linear;
+    }
+    .syr-liquid::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: radial-gradient(ellipse at 50% 0%, rgba(255, 228, 230, 0.85), rgba(251, 113, 133, 0.2) 70%);
+    }
+    .syr-stopper {
+      position: absolute;
+      left: 1px;
+      right: 1px;
+      height: 5px;
+      border-radius: 1.5px;
+      background: linear-gradient(180deg, #27272a, #09090b 50%, #3f3f46);
+      border-top: 1px solid rgba(255,255,255,0.22);
+      border-bottom: 1px solid rgba(225,29,72,0.5);
+      bottom: 8%;
+      z-index: 3;
+      transition: bottom 0.08s linear;
+    }
+    .syr-ticks {
+      position: absolute;
+      inset: 8px 0;
+      pointer-events: none;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .syr-tick {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 2px;
+      padding-right: 1px;
+    }
+    .syr-tick-line { height: 1px; background: rgba(255, 255, 255, 0.55); }
+    .syr-tick.major .syr-tick-line { width: 7px; background: rgba(255, 255, 255, 0.88); height: 1.5px; }
+    .syr-tick.minor .syr-tick-line { width: 4px; background: rgba(255, 255, 255, 0.42); }
+    .syr-tick-lbl { display: none; }
+    .syr-hub {
+      width: 7px;
+      height: 7px;
+      background: linear-gradient(90deg, #52525b, #e4e4e7 45%, #3f3f46);
+      border-radius: 0 0 2px 2px;
+      flex-shrink: 0;
+    }
+    .syr-needle {
+      width: 2px;
+      height: 20px;
+      background: linear-gradient(180deg, #e4e4e7, #71717a 80%, #fb7185);
+      clip-path: polygon(0 0, 100% 0, 100% 82%, 0 100%);
+      flex-shrink: 0;
+    }
+    .syr-drip {
+      width: 5px;
+      height: 7px;
+      margin-top: -1px;
+      background: radial-gradient(circle at 35% 35%, #fda4af, #e11d48 60%, #881337);
+      border-radius: 50% 50% 50% 50% / 65% 65% 35% 35%;
+      box-shadow: 0 0 8px rgba(225, 29, 72, 0.9);
+      flex-shrink: 0;
+      animation: syr-drip-pulse 2.2s ease-in-out infinite;
+    }
+    @keyframes syr-drip-pulse {
+      0%, 100% { transform: scale(0.85) translateY(0); opacity: 0.85; }
+      50% { transform: scale(1.15) translateY(2px); opacity: 1; }
+    }
+    .syr-pct { display: none; }
+    @media (max-width: 760px) {
+      #syringe-nav { display: none; }
+    }
+
+    /* Blood Puddle Hover Effects */
+    .puddle-target {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+    }
+    .puddle-target::after {
+      content: "";
+      position: absolute;
+      left: var(--mx, 50%);
+      top: var(--my, 50%);
+      width: 0;
+      height: 0;
+      border-radius: 47% 53% 62% 38% / 44% 56% 44% 56%;
+      background: radial-gradient(circle at 42% 38%,
+        rgba(251, 113, 133, 0.34) 0%,
+        rgba(225, 29, 72, 0.28) 38%,
+        rgba(136, 19, 55, 0.22) 70%,
+        transparent 100%);
+      transform: translate(-50%, -50%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: -1;
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  height 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity 0.32s ease;
+    }
+    .puddle-target:hover::after {
+      width: 420px;
+      height: 360px;
+      opacity: 1;
+    }
+    .btn.puddle-target:hover::after,
+    .sim-btn.puddle-target:hover::after,
+    .mut-tab.puddle-target:hover::after,
+    .nav-cta.puddle-target:hover::after,
+    .copy-btn.puddle-target:hover::after {
+      width: 240px;
+      height: 180px;
+    }
+
+    body {
+      min-height: 100vh;
+      overflow-x: hidden;
+      background:
+        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(225, 29, 72, 0.22), transparent 60%),
+        radial-gradient(ellipse 45% 35% at 85% 35%, rgba(34, 211, 238, 0.10), transparent 65%),
+        radial-gradient(ellipse 40% 30% at 12% 70%, rgba(16, 185, 129, 0.08), transparent 65%),
+        var(--bg);
+      line-height: 1.6;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+      background-size: 56px 56px;
+      mask-image: radial-gradient(circle at 50% 30%, black 35%, transparent 90%);
+    }
+
+    .wrap { position: relative; z-index: 1; max-width: 1180px; margin: 0 auto; padding: 0 48px 0 24px; }
+
+    /* Nav */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      background: rgba(7, 7, 9, 0.74);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 14px 48px 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--white);
+      font-weight: 900;
+      font-size: 22px;
+      letter-spacing: -0.8px;
+    }
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(145deg, rgba(225, 29, 72, 0.25), rgba(20, 20, 26, 0.95));
+      border: 1px solid rgba(225, 29, 72, 0.5);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 20px rgba(225, 29, 72, 0.35);
+    }
+    .nav-links { display: flex; align-items: center; gap: 24px; }
+    .nav-links a {
+      color: var(--zinc400);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+      transition: color 0.18s;
+    }
+    .nav-links a:hover { color: var(--white); }
+    .nav-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--white);
+      background: linear-gradient(135deg, var(--crimson), var(--blood));
+      padding: 8px 16px;
+      border-radius: 999px;
+      text-decoration: none;
+      box-shadow: 0 0 24px rgba(225, 29, 72, 0.4);
+      transition: transform 0.16s, box-shadow 0.16s;
+    }
+    .nav-cta:hover { transform: translateY(-1px); box-shadow: 0 0 32px rgba(225, 29, 72, 0.65); }
+
+    /* Hero */
+    .hero {
+      position: relative;
+      padding: 84px 0 56px;
+      text-align: center;
+    }
+    .ecg-bg {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 170px;
+      width: 100%;
+      height: 110px;
+      opacity: 0.28;
+      pointer-events: none;
+      overflow: hidden;
+    }
+    .ecg-path {
+      stroke: var(--crimson);
+      stroke-width: 2.2;
+      fill: none;
+      filter: drop-shadow(0 0 10px rgba(225, 29, 72, 0.9));
+      stroke-dasharray: 1600;
+      stroke-dashoffset: 1600;
+      animation: ecg-draw 4.2s linear infinite;
+    }
+    @keyframes ecg-draw {
+      0% { stroke-dashoffset: 1600; opacity: 0.2; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { stroke-dashoffset: 0; opacity: 0.15; }
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--rose);
+      background: rgba(225, 29, 72, 0.12);
+      border: 1px solid rgba(225, 29, 72, 0.35);
+      padding: 6px 16px;
+      border-radius: 999px;
+      margin-bottom: 26px;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--crimson);
+      box-shadow: 0 0 12px var(--crimson);
+      animation: pulse 1.8s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.45); opacity: 0.55; }
+    }
+
+    h1 {
+      font-size: clamp(42px, 6.8vw, 80px);
+      font-weight: 900;
+      letter-spacing: -0.04em;
+      line-height: 1.03;
+      max-width: 960px;
+      margin: 0 auto 22px;
+    }
+    .grad-crimson {
+      background: linear-gradient(110deg, #ffffff 10%, #fb7185 52%, #e11d48 95%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .hero-sub {
+      font-size: clamp(17px, 2.2vw, 21px);
+      color: var(--zinc400);
+      max-width: 780px;
+      margin: 0 auto 36px;
+      font-weight: 400;
+    }
+    .hero-sub strong { color: var(--zinc300); font-weight: 600; }
+    .hero-sub code { font-family: var(--mono); font-size: 0.9em; color: var(--rose); background: rgba(225,29,72,0.12); padding: 2px 7px; border-radius: 6px; }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 44px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 24px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 15px;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.18s;
+      font-family: var(--sans);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--crimson), #be123c);
+      color: var(--white);
+      box-shadow: 0 8px 30px rgba(225, 29, 72, 0.42);
+    }
+    .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 12px 38px rgba(225, 29, 72, 0.62); }
+    .btn-ghost {
+      background: rgba(255, 255, 255, 0.04);
+      border-color: rgba(255, 255, 255, 0.14);
+      color: var(--white);
+    }
+    .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.28); }
+
+    /* Interactive Hero JSON Validator Playground */
+    .sim-shell {
+      max-width: 1020px;
+      margin: 0 auto;
+      text-align: left;
+      background: rgba(12, 12, 16, 0.94);
+      border: 1.5px solid rgba(225, 29, 72, 0.42);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.72), 0 0 60px rgba(225, 29, 72, 0.16);
+    }
+    .term-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: #15151c;
+      border-bottom: 1px solid var(--border);
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .dots { display: flex; gap: 8px; }
+    .dot { width: 11px; height: 11px; border-radius: 50%; }
+    .term-title { font-family: var(--mono); font-size: 13px; color: var(--zinc400); }
+    .sim-controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sim-btn {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--zinc300);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .sim-btn:hover { border-color: var(--rose); color: var(--white); }
+    .sim-btn.active { background: rgba(225, 29, 72, 0.22); border-color: var(--crimson); color: var(--rose); }
+    .sim-btn.em-btn.active { background: rgba(16, 185, 129, 0.18); border-color: var(--emerald); color: #6ee7b7; }
+    .sim-btn.am-btn.active { background: rgba(245, 158, 11, 0.18); border-color: var(--amber); color: #fcd34d; }
+    .sim-btn.cy-btn.active { background: rgba(34, 211, 238, 0.18); border-color: var(--cyan); color: #67e8f9; }
+
+    .sim-body { padding: 20px 22px 22px; font-family: var(--mono); font-size: 13.5px; }
+    .sim-cmd-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .sim-cmd { font-size: 13.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; word-break: break-all; }
+    .sim-cmd .p { color: var(--rose); }
+    .sim-exit {
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.14);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.36);
+      white-space: nowrap;
+    }
+    .sim-exit.warn { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border-color: rgba(245, 158, 11, 0.4); }
+    .sim-exit.err { background: rgba(225, 29, 72, 0.18); color: #fb7185; border-color: rgba(225, 29, 72, 0.45); }
+    .sim-exit.cy { background: rgba(34, 211, 238, 0.15); color: #67e8f9; border-color: rgba(34, 211, 238, 0.4); }
+
+    .sim-pre {
+      background: #0a0a0f;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 16px 18px;
+      font-size: 13px;
+      line-height: 1.66;
+      color: var(--zinc300);
+      overflow-x: auto;
+      white-space: pre;
+    }
+    .c-g { color: #34d399; font-weight: 700; }
+    .c-c { color: #22d3ee; font-weight: 700; }
+    .c-r { color: #fb7185; font-weight: 700; }
+    .c-a { color: #fbbf24; font-weight: 700; }
+    .c-d { color: #71717a; }
+    .c-b { color: #fafafa; font-weight: 700; }
+
+    /* Live Generated JSON Schema Banner */
+    .demo-banner {
+      margin-top: 32px;
+      background: linear-gradient(135deg, rgba(225, 29, 72, 0.13), rgba(14, 14, 22, 0.92) 55%, rgba(34, 211, 238, 0.10));
+      border: 1.5px solid rgba(225, 29, 72, 0.44);
+      border-radius: 18px;
+      padding: 26px 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55), 0 0 40px rgba(225, 29, 72, 0.12);
+    }
+    .demo-banner-copy { max-width: 640px; }
+    .demo-banner-tag {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #67e8f9;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .demo-banner h3 { font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 6px; }
+    .demo-banner p { font-size: 14.5px; color: var(--zinc400); }
+    .demo-banner p code { font-family: var(--mono); font-size: 13px; color: var(--rose); background: rgba(225,29,72,0.12); padding: 2px 6px; border-radius: 5px; }
+    .demo-banner-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+    /* Sections */
+    section { padding: 76px 0; }
+    .sec-tag {
+      font-family: var(--mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      color: var(--rose);
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+    h2 {
+      font-size: clamp(30px, 4.2vw, 48px);
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      line-height: 1.1;
+      margin-bottom: 14px;
+    }
+    .sec-lead { color: var(--zinc400); font-size: 18px; max-width: 720px; margin-bottom: 36px; }
+    .sec-lead code { font-family: var(--mono); font-size: 0.9em; color: var(--rose); background: rgba(225,29,72,0.12); padding: 2px 6px; border-radius: 5px; }
+
+    /* Video Theater */
+    .video-frame {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1.5px solid rgba(225, 29, 72, 0.42);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75), 0 0 70px rgba(225, 29, 72, 0.18);
+      background: #09090b;
+    }
+    .video-frame video { display: block; width: 100%; height: auto; }
+
+    /* Bento Grid */
+    .bento { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+    .card {
+      position: relative;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .card:hover { border-color: var(--border-hi); transform: translateY(-3px); }
+    .card-accent { width: 44px; height: 4px; border-radius: 99px; margin-bottom: 18px; }
+    .metric { font-family: var(--mono); font-size: 30px; font-weight: 900; letter-spacing: -1px; margin-bottom: 8px; }
+    .card h3 { font-size: 20px; font-weight: 700; margin-bottom: 10px; }
+    .card p { font-size: 14.5px; color: var(--zinc400); }
+    .card code { font-family: var(--mono); font-size: 13px; color: var(--zinc300); background: rgba(255,255,255,0.06); padding: 2px 6px; border-radius: 5px; }
+
+    /* Interactive Usage Explorer */
+    .mut-tabs { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+    .mut-tab {
+      font-family: var(--mono);
+      font-size: 13px;
+      font-weight: 700;
+      padding: 9px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--zinc400);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .mut-tab:hover { color: var(--white); border-color: rgba(255,255,255,0.22); }
+    .mut-tab.active { background: rgba(225, 29, 72, 0.18); border-color: var(--crimson); color: var(--rose); }
+    .mut-stage {
+      background: #0d0d12;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+      font-family: var(--mono);
+    }
+    .mut-meta { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; font-size: 13px; color: var(--zinc400); }
+    .mut-tag { color: var(--rose); font-weight: 700; }
+
+    .code-block {
+      position: relative;
+      background: #0c0c11;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      font-family: var(--mono);
+      font-size: 13.5px;
+      overflow-x: auto;
+      color: var(--zinc300);
+      line-height: 1.65;
+    }
+    .copy-btn {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(24,24,30,0.9);
+      color: var(--zinc300);
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--rose); color: var(--white); }
+
+    /* Blood DevTools Suite 7-Card Footer Grid */
+    .suite-section {
+      border-top: 1px solid var(--border);
+      padding: 56px 0 36px;
+    }
+    .suite-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin-top: 20px;
+    }
+    .suite-card {
+      display: block;
+      text-decoration: none;
+      color: var(--white);
+      background: rgba(16, 16, 22, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      transition: border-color 0.2s, transform 0.2s;
+    }
+    .suite-card:hover { border-color: var(--border-hi); transform: translateY(-2px); }
+    .suite-card.current { border-color: rgba(225, 29, 72, 0.55); background: rgba(225, 29, 72, 0.08); }
+    .suite-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+    .suite-name { font-family: var(--mono); font-weight: 800; font-size: 16px; }
+    .suite-pill { font-family: var(--mono); font-size: 10.5px; color: var(--rose); background: rgba(225,29,72,0.14); padding: 2px 8px; border-radius: 999px; }
+    .suite-desc { font-size: 13.5px; color: var(--zinc400); margin-bottom: 10px; }
+    .suite-desc code { font-family: var(--mono); font-size: 12px; color: var(--zinc300); }
+    .suite-links { font-family: var(--mono); font-size: 12px; color: var(--zinc500); display: flex; gap: 12px; }
+    .suite-links a { color: var(--zinc300); text-decoration: none; }
+    .suite-links a:hover { color: var(--rose); }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 36px 0 56px;
+      color: var(--zinc500);
+      font-size: 14px;
+    }
+    .foot-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 18px;
+    }
+    .foot-links { display: flex; gap: 22px; flex-wrap: wrap; }
+    .foot-links a { color: var(--zinc400); text-decoration: none; }
+    .foot-links a:hover { color: var(--rose); }
+
+    @media (max-width: 1040px) {
+      .suite-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 900px) {
+      .bento, .suite-grid { grid-template-columns: 1fr; }
+      .nav-links { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fx-canvas"></canvas>
+
+  <!-- Custom Blood-Drop Cursor -->
+  <div id="blood-cursor" aria-hidden="true">
+    <svg viewBox="0 0 32 42" width="100%" height="100%">
+      <defs>
+        <radialGradient id="dropGrad" cx="35%" cy="32%" r="68%">
+          <stop offset="0%" stop-color="#fda4af"/>
+          <stop offset="28%" stop-color="#e11d48"/>
+          <stop offset="72%" stop-color="#9f1239"/>
+          <stop offset="100%" stop-color="#4c0519"/>
+        </radialGradient>
+      </defs>
+      <path d="M16 2 C16 2 3 19 3 28 C3 35.2 8.8 40 16 40 C23.2 40 29 35.2 29 28 C29 19 16 2 16 2 Z"
+            fill="url(#dropGrad)" stroke="#fb7185" stroke-width="1"/>
+      <ellipse cx="11.5" cy="24.5" rx="3" ry="5.5" transform="rotate(-18 11.5 24.5)" fill="rgba(255,241,242,0.55)"/>
+      <circle cx="10.2" cy="18.2" r="1.4" fill="rgba(255,255,255,0.8)"/>
+    </svg>
+  </div>
+
+  <!-- Custom Syringe-Tube Scrollbar -->
+  <div id="syringe-nav" title="Drag or click syringe to scroll">
+    <div class="syr-plunger-cap" id="syr-cap"></div>
+    <div class="syr-rod" id="syr-rod"></div>
+    <div class="syr-flange"></div>
+    <div class="syr-barrel" id="syr-barrel">
+      <div class="syr-liquid" id="syr-liquid"></div>
+      <div class="syr-stopper" id="syr-stopper"></div>
+      <div class="syr-ticks" id="syr-ticks"></div>
+    </div>
+    <div class="syr-hub"></div>
+    <div class="syr-needle"></div>
+    <div class="syr-drip" id="syr-drip"></div>
+    <div class="syr-pct" id="syr-pct">0.0 mL</div>
+  </div>
+
+  <nav>
+    <div class="nav-inner">
+      <a class="brand" href="#">
+        <span class="brand-icon">
+          <svg width="20" height="20" viewBox="-60 -75 120 150">
+            <path d="M0 -68 C18 -36 50 -4 50 24 A50 50 0 1 1 -50 24 C-50 -4 -18 -36 0 -68 Z" fill="#e11d48"/>
+            <path d="M-15 26 L-3 38 L17 14" stroke="#34d399" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          </svg>
+        </span>
+        coagulate
+      </a>
+      <div class="nav-links">
+        <a href="./schemas/package.schema.json">Live Schemas</a>
+        <a href="#demo-video">Video</a>
+        <a href="#features">Features</a>
+        <a href="#usage">Usage</a>
+        <a href="#install">Install</a>
+      </div>
+      <a class="nav-cta" href="https://github.com/JRH89/coagulate" target="_blank" rel="noopener">
+        GitHub · v1.0.0 ↗
+      </a>
+    </div>
+  </nav>
+
+  <main class="wrap">
+    <!-- HERO -->
+    <header class="hero">
+      <svg class="ecg-bg" viewBox="0 0 1440 110" preserveAspectRatio="none">
+        <path class="ecg-path" d="M0 64 L320 64 L340 64 L354 50 L366 76 L380 12 L394 94 L408 64 L438 64 L458 54 L478 64 L960 64 L980 64 L994 50 L1006 76 L1020 12 L1034 94 L1048 64 L1078 64 L1098 54 L1118 64 L1440 64"/>
+      </svg>
+
+      <div class="eyebrow">
+        <span class="pulse-dot"></span>
+        ZOD FOR BLOOD · PURE STD BLOOD · 535 KB · 0 DEPS
+      </div>
+
+      <h1>Schema Validation &amp;<br><span class="grad-crimson">JSON Schema 2020-12</span> for Blood.</h1>
+      <p class="hero-sub">
+        <strong>coagulate</strong> is Zod-style composable runtime JSON schema validation for Blood — with nested objects, strict mode, 6 zero-regex format validators (<code>email</code>, <code>url</code>, <code>uuid</code>, <code>date</code>, <code>slug</code>, <code>semver</code>), automatic JSON Schema 2020-12 export, and an MCP server in <strong>535 KB</strong>.
+      </p>
+
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="#install">Get coagulate v1.0.0 →</a>
+        <a class="btn btn-ghost" href="./schemas/package.schema.json">Inspect package.schema.json ↗</a>
+        <a class="btn btn-ghost" href="#demo-video">▶ Watch 1080p Demo</a>
+      </div>
+
+      <!-- INTERACTIVE HERO JSON VALIDATOR PLAYGROUND -->
+      <div class="sim-shell" id="playground">
+        <div class="term-bar">
+          <div class="dots">
+            <span class="dot" style="background:#ef4444"></span>
+            <span class="dot" style="background:#f59e0b"></span>
+            <span class="dot" style="background:#10b981"></span>
+          </div>
+          <span class="term-title">coagulate — interactive JSON validator playground</span>
+          <div class="sim-controls" id="sim-tabs">
+            <button class="sim-btn em-btn active" data-cmd="valid_pkg">Valid BloodPackage</button>
+            <button class="sim-btn" data-cmd="invalid_nested">Invalid Nested + Strict</button>
+            <button class="sim-btn am-btn" data-cmd="user_bounds">User Signup Bounds</button>
+            <button class="sim-btn cy-btn" data-cmd="json_schema">JSON Schema 2020-12</button>
+          </div>
+        </div>
+        <div class="sim-body">
+          <div class="sim-cmd-row">
+            <div class="sim-cmd"><span class="p">$</span><span id="sim-cmd-text">coagulate check package payload.json</span></div>
+            <div class="sim-exit" id="sim-exit">exit 0 · 8 fields checked</div>
+          </div>
+          <pre class="sim-pre" id="sim-output"></pre>
+        </div>
+      </div>
+
+      <!-- LIVE GENERATED JSON SCHEMA BANNER -->
+      <div class="demo-banner" style="text-align:left;">
+        <div class="demo-banner-copy">
+          <div class="demo-banner-tag">Real coagulate-generated artifacts</div>
+          <h3>Inspect live JSON Schema 2020-12 documents emitted by coagulate.</h3>
+          <p>Both files below were generated directly by <code>coagulate schema package</code> and <code>coagulate schema user</code> — ready for OpenAPI 3.1 (<code>aorta</code>), VS Code autocomplete, and MCP <code>inputSchema</code>.</p>
+        </div>
+        <div class="demo-banner-actions">
+          <a class="btn btn-primary" href="./schemas/package.schema.json">package.schema.json ↗</a>
+          <a class="btn btn-ghost" href="./schemas/user.schema.json">user.schema.json ↗</a>
+        </div>
+      </div>
+    </header>
+
+    <!-- 1080P DEMO VIDEO SHOWCASE -->
+    <section id="demo-video">
+      <div class="sec-tag">01 / Launch Film</div>
+      <h2>Watch coagulate in action.</h2>
+      <p class="sec-lead">30 seconds from declarative Blood <code>Schema</code> &amp; <code>FieldRule</code> definitions to catching every issue in one pass, compiling to JSON Schema 2020-12, pairing with <code>aorta</code>, and running <code>coagulate mcp</code>.</p>
+      <div class="video-frame">
+        <video controls playsinline preload="metadata" poster="assets/social-preview.png">
+          <source src="assets/coagulate-demo.mp4" type="video/mp4" />
+          Your browser does not support HTML5 video. <a href="assets/coagulate-demo.mp4">Download coagulate-demo.mp4</a>.
+        </video>
+      </div>
+    </section>
+
+    <!-- 6-CARD BENTO GRID -->
+    <section id="features">
+      <div class="sec-tag">02 / Validation Engine</div>
+      <h2>Everything untrusted JSON needs to face before touching your app.</h2>
+      <p class="sec-lead">Written in 100% pure Blood (<code>std</code> only, 535 KB binary, 0 external deps, 0 lint findings, 5/5 tests passing) with deterministic zero-regex format validators.</p>
+
+      <div class="bento">
+        <div class="card">
+          <div class="card-accent" style="background:var(--crimson)"></div>
+          <div class="metric" style="color:var(--rose)">1-Pass</div>
+          <h3>All-Issues-In-One-Pass</h3>
+          <p>Never fail on the first broken field. Collects every <code>required</code>, <code>invalid_type</code>, <code>too_small</code>, <code>too_big</code>, <code>invalid_enum</code>, <code>invalid_format</code>, and <code>unknown_field</code> issue with exact JSONPath (<code>$.author.email</code>).</p>
+        </div>
+
+        <div class="card">
+          <div class="card-accent" style="background:var(--amber)"></div>
+          <div class="metric" style="color:var(--amber)">strict: true</div>
+          <h3>Nested Objects &amp; Strict Mode</h3>
+          <p>Compose recursive <code>FieldRule { kind: .Object, nested: [...] }</code> schemas with <code>strict: true</code> to reject unexpected keys at any depth and emit <code>"additionalProperties": false</code> in JSON Schema.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-accent" style="background:var(--emerald)"></div>
+          <div class="metric" style="color:var(--emerald)">6 Formats</div>
+          <h3>6 Zero-Regex Formats</h3>
+          <p>Built-in pure-Blood byte validators for <code>email</code>, <code>url</code>, <code>uuid</code>, <code>date</code> (ISO-8601), <code>slug</code>, and <code>semver</code> — plus string length bounds, integer/number ranges, prefixes, suffixes, and enums.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-accent" style="background:var(--cyan)"></div>
+          <div class="metric" style="color:var(--cyan)">2020-12</div>
+          <h3>JSON Schema 2020-12 Export</h3>
+          <p>Call <code>to_json_schema(schema)</code> or <code>coagulate schema package -o schema.json</code> to emit compliant <code>draft/2020-12/schema</code> documents from the exact same Blood definition.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-accent" style="background:var(--rose)"></div>
+          <div class="metric" style="color:var(--rose)">+ aorta</div>
+          <h3>Pairs with <code>aorta</code></h3>
+          <p>Validate HTTP request bodies inside <code>aorta</code> route handlers, return structured <code>422 Unprocessable Entity</code> JSON reports, and drop generated JSON Schemas straight into OpenAPI 3.1.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-accent" style="background:var(--emerald)"></div>
+          <div class="metric" style="color:var(--white)">MCP</div>
+          <h3>Built-in MCP Server</h3>
+          <p>Run <code>coagulate mcp</code> to expose <code>coagulate_validate</code>, <code>coagulate_json_schema</code>, and <code>coagulate_check_format</code> over JSON-RPC 2.0 stdio for Claude Code, Cursor, and Antigravity.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4-TAB USAGE EXPLORER -->
+    <section id="usage">
+      <div class="sec-tag">03 / Developer Ergonomics</div>
+      <h2>One schema definition, four ways to put it to work.</h2>
+      <p class="sec-lead">Define schemas once in Blood, validate HTTP payloads in <code>aorta</code>, gate JSON configs in CI, or expose validation tools to your coding agent via MCP.</p>
+
+      <div class="mut-tabs" id="wf-tabs">
+        <button class="mut-tab active" data-wf="lib">Blood Library API</button>
+        <button class="mut-tab" data-wf="aorta">Pairs with aorta</button>
+        <button class="mut-tab" data-wf="cli">CLI &amp; CI Gate</button>
+        <button class="mut-tab" data-wf="mcp">coagulate mcp</button>
+      </div>
+
+      <div class="mut-stage">
+        <div class="mut-meta">
+          <span class="mut-tag" id="wf-label">Blood Library API — Composable Schema &amp; FieldRule validation</span>
+          <span id="wf-hint">coagulate.validate_json / coagulate.to_json_schema</span>
+        </div>
+        <div class="code-block" style="margin-top:0;">
+          <button class="copy-btn" id="wf-copy" data-copy="">Copy</button>
+          <pre id="wf-code"></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUICK INSTALL -->
+    <section id="install">
+      <div class="sec-tag">04 / Quick Install</div>
+      <h2>Add coagulate to your project or PATH in seconds.</h2>
+      <p class="sec-lead">Use <strong>coagulate</strong> as a Blood library dependency via <code>blood pkg add</code>, or install the standalone CLI via <code>bloodbank</code> or <code>install.sh</code>.</p>
+
+      <div class="code-block">
+        <button class="copy-btn" data-copy="blood pkg add github:JRH89/coagulate@v1.0.0">Copy</button>
+<pre><span style="color:var(--zinc500)"># Add coagulate as a Blood library dependency</span>
+blood pkg add github:JRH89/coagulate@v1.0.0
+
+<span style="color:var(--zinc500)"># Install the coagulate CLI via bloodbank</span>
+bloodbank install coagulate
+
+<span style="color:var(--zinc500)"># Or install prebuilt binary directly via install.sh</span>
+curl -fsSL https://raw.githubusercontent.com/JRH89/coagulate/main/install.sh | sh
+
+<span style="color:var(--zinc500)"># Validate payloads, test formats, and export JSON Schema 2020-12</span>
+coagulate check package payload.json --json
+coagulate schema package -o package.schema.json
+coagulate format semver 1.0.0</pre>
+      </div>
+    </section>
+
+    <!-- 7-CARD BLOOD DEVTOOLS SUITE -->
+    <div class="suite-section">
+      <div class="sec-tag">Blood DevTools Suite</div>
+      <div style="font-size:22px;font-weight:800;letter-spacing:-0.02em;">Seven pure-Blood, zero-dependency tools built to work together.</div>
+      <div class="suite-grid">
+        <div class="suite-card current puddle-target">
+          <div class="suite-top">
+            <span class="suite-name">coagulate</span>
+            <span class="suite-pill">YOU ARE HERE</span>
+          </div>
+          <div class="suite-desc">Zod-style runtime JSON schema validation, 6 zero-regex formats, JSON Schema 2020-12 export &amp; MCP server.</div>
+          <div class="suite-links">
+            <a href="https://jrh89.github.io/coagulate/">Landing Page</a>
+            <a href="https://github.com/JRH89/coagulate" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </div>
+
+        <div class="suite-card puddle-target">
+          <div class="suite-top">
+            <span class="suite-name">aorta</span>
+            <span class="suite-pill">HTTP Router &amp; OpenAPI 3.1</span>
+          </div>
+          <div class="suite-desc">Pure-Blood HTTP router, middleware pipeline, HTTP/1.1 wire codec, auto OpenAPI 3.1 + <code>/docs</code> UI &amp; MCP server.</div>
+          <div class="suite-links">
+            <a href="https://jrh89.github.io/aorta/" target="_blank" rel="noopener">Landing Page ↗</a>
+            <a href="https://github.com/JRH89/aorta" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </div>
+
+        <div class="suite-card puddle-target">
+          <div class="suite-top">
+            <span class="suite-name">ekg</span>
+            <span class="suite-pill">SVG &amp; Terminal Charts</span>
+          </div>
+          <div class="suite-desc">Pure-Blood SVG &amp; terminal charting library + CLI (7 chart types, 4 themes, 0 deps, MCP server).</div>
+          <div class="suite-links">
+            <a href="https://jrh89.github.io/ekg/" target="_blank" rel="noopener">Landing Page ↗</a>
+            <a href="https://github.com/JRH89/ekg" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </div>
+
+        <div class="suite-card puddle-target">
+          <div class="suite-top">
+            <span class="suite-name">bloodbank</span>
+            <span class="suite-pill">CLI Tool Installer</span>
+          </div>
+          <div class="suite-desc">Zero-recipe CLI tool installer &amp; manager (<code>cargo install</code> for Blood) with SHA-256 verification and <code>blood build</code> fallback.</div>
+          <div class="suite-links">
+            <a href="https://jrh89.github.io/bloodbank/" target="_blank" rel="noopener">Landing Page ↗</a>
+            <a href="https://github.com/JRH89/bloodbank" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </div>
+
+        <div class="suite-card puddle-target">
+          <div class="suite-top">
+            <span class="suite-name">lancet</span>
+            <span class="suite-pill">Mutation Testing &amp; TUI</span>
+          </div>
+          <div class="suite-desc">Incremental mutation testing with 22.7× cone-hash caching, parallel shadow workers, interactive TUI, and MCP server.</div>
+          <div class="suite-links">
+            <a href="https://jrh89.github.io/lancet/" target="_blank" rel="noopener">Landing Page ↗</a>
+            <a href="https://github.com/JRH89/lancet" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </div>
+
+        <div class="suite-card puddle-target">
+          <div class="suite-top">
+            <span class="suite-name">vein</span>
+            <span class="suite-pill">Semantic Diff &amp; Effect Audit</span>
+          </div>
+          <div class="suite-desc">Semantic Git diff by definition, typed <code>needs</code>/<code>fails</code> effect drift auditing, breaking API CI gate, and MCP server.</div>
+          <div class="suite-links">
+            <a href="https://jrh89.github.io/vein/" target="_blank" rel="noopener">Landing Page ↗</a>
+            <a href="https://github.com/JRH89/vein" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </div>
+
+        <div class="suite-card puddle-target">
+          <div class="suite-top">
+            <span class="suite-name">serum</span>
+            <span class="suite-pill">API Docs &amp; llms.txt</span>
+          </div>
+          <div class="suite-desc">Effect-aware static HTML API documentation generator, first-class <code>llms.txt</code> exporter, and MCP server.</div>
+          <div class="suite-links">
+            <a href="https://jrh89.github.io/serum/" target="_blank" rel="noopener">Landing Page ↗</a>
+            <a href="https://github.com/JRH89/serum" target="_blank" rel="noopener">GitHub ↗</a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap foot-inner">
+      <div><strong>coagulate</strong> v1.0.0 · Written in pure Blood (<code>std</code> only, 535 KB, 0 deps) · MIT License</div>
+      <div class="foot-links">
+        <a href="https://github.com/JRH89/coagulate" target="_blank" rel="noopener">GitHub</a>
+        <a href="./schemas/package.schema.json">package.schema.json</a>
+        <a href="./schemas/user.schema.json">user.schema.json</a>
+        <a href="https://github.com/JRH89/coagulate/releases/tag/v1.0.0" target="_blank" rel="noopener">Releases (v1.0.0)</a>
+        <a href="https://github.com/anomalyco/blood" target="_blank" rel="noopener">Blood Lang</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // ==================== INTERACTIVE JSON VALIDATOR PLAYGROUND ====================
+    const SIM_SCENES = {
+      valid_pkg: {
+        cmd: `coagulate check package '{"name":"coagulate","version":"1.0.0","repo_url":"https://github.com/JRH89/coagulate","category":"Libraries","zero_deps":true,"author":{"handle":"JRH89","email":"jared@blood.dev"}}'`,
+        exit: 'exit 0 · 8 fields checked',
+        exitClass: '',
+        html: `<span class="c-g">✓ valid BloodPackage (8 fields checked, 0 issues)</span>
+
+<span class="c-d"># --json structured report:</span>
+{
+  <span class="c-r">"valid"</span>: <span class="c-g">true</span>,
+  <span class="c-r">"schema"</span>: <span class="c-c">"BloodPackage"</span>,
+  <span class="c-r">"checked_fields"</span>: <span class="c-a">8</span>,
+  <span class="c-r">"issues"</span>: []
+}`,
+      },
+      invalid_nested: {
+        cmd: `coagulate check package '{"name":"Bad_Name","version":"1.0","repo_url":"http://example.com/x","category":"Other","extra_key":true,"author":{"handle":"J","email":"not-an-email"}}' --json`,
+        exit: 'exit 1 · 7 issues in 1 pass',
+        exitClass: 'err',
+        html: `<span class="c-r">✗ invalid BloodPackage (7 issue(s)):</span>
+  <span class="c-b">$.extra_key</span>      <span class="c-r">[unknown_field]</span>:  unexpected field 'extra_key' in strict schema
+  <span class="c-b">$.name</span>           <span class="c-r">[invalid_format]</span>: must be a valid slug
+  <span class="c-b">$.version</span>        <span class="c-r">[invalid_format]</span>: must be a valid semver
+  <span class="c-b">$.repo_url</span>       <span class="c-r">[invalid_prefix]</span>: must start with 'https://github.com/'
+  <span class="c-b">$.category</span>       <span class="c-r">[invalid_enum]</span>:   'Other' is not one of: Libraries, Developer Tools, Command Line, Media, Games
+  <span class="c-b">$.author.handle</span>  <span class="c-r">[too_small]</span>:      length 1 is shorter than minimum 2
+  <span class="c-b">$.author.email</span>   <span class="c-r">[invalid_format]</span>: must be a valid email`,
+      },
+      user_bounds: {
+        cmd: `coagulate check user '{"email":"bad","username":"x","age":9,"plan":"enterprise","birth_date":"2026-13-40","extra":1}'`,
+        exit: 'exit 1 · 6 issues (bounds + enum)',
+        exitClass: 'warn',
+        html: `<span class="c-a">✗ invalid UserSignup (6 issue(s)):</span>
+  <span class="c-b">$.extra</span>       <span class="c-r">[unknown_field]</span>:  unexpected field 'extra' in strict schema
+  <span class="c-b">$.email</span>       <span class="c-r">[invalid_format]</span>: must be a valid email
+  <span class="c-b">$.username</span>    <span class="c-a">[too_small]</span>:      length 1 is shorter than minimum 3
+  <span class="c-b">$.age</span>         <span class="c-a">[too_small]</span>:      value 9 is less than minimum 13
+  <span class="c-b">$.plan</span>        <span class="c-r">[invalid_enum]</span>:   'enterprise' is not one of: free, pro, team
+  <span class="c-b">$.birth_date</span>  <span class="c-r">[invalid_format]</span>: must be a valid date`,
+      },
+      json_schema: {
+        cmd: `coagulate schema package`,
+        exit: 'exit 0 · JSON Schema 2020-12',
+        exitClass: 'cy',
+        html: `{
+  <span class="c-r">"$schema"</span>: <span class="c-c">"https://json-schema.org/draft/2020-12/schema"</span>,
+  <span class="c-r">"title"</span>: <span class="c-g">"BloodPackage"</span>,
+  <span class="c-r">"type"</span>: <span class="c-g">"object"</span>,
+  <span class="c-r">"properties"</span>: {
+    <span class="c-r">"name"</span>:     { <span class="c-r">"type"</span>: <span class="c-g">"string"</span>, <span class="c-r">"minLength"</span>: <span class="c-a">2</span>, <span class="c-r">"maxLength"</span>: <span class="c-a">48</span>, <span class="c-r">"format"</span>: <span class="c-c">"slug"</span> },
+    <span class="c-r">"version"</span>:  { <span class="c-r">"type"</span>: <span class="c-g">"string"</span>, <span class="c-r">"format"</span>: <span class="c-c">"semver"</span> },
+    <span class="c-r">"repo_url"</span>: { <span class="c-r">"type"</span>: <span class="c-g">"string"</span>, <span class="c-r">"format"</span>: <span class="c-c">"uri"</span> },
+    <span class="c-r">"category"</span>: { <span class="c-r">"type"</span>: <span class="c-g">"string"</span>, <span class="c-r">"enum"</span>: [<span class="c-g">"Libraries"</span>, <span class="c-g">"Developer Tools"</span>, <span class="c-d">...</span>] },
+    <span class="c-r">"author"</span>:   { <span class="c-r">"type"</span>: <span class="c-g">"object"</span>, <span class="c-r">"required"</span>: [<span class="c-g">"handle"</span>, <span class="c-g">"email"</span>], <span class="c-r">"additionalProperties"</span>: <span class="c-a">false</span> }
+  },
+  <span class="c-r">"required"</span>: [<span class="c-g">"name"</span>, <span class="c-g">"version"</span>, <span class="c-g">"repo_url"</span>, <span class="c-g">"category"</span>, <span class="c-g">"author"</span>],
+  <span class="c-r">"additionalProperties"</span>: <span class="c-a">false</span>
+}`,
+      },
+    };
+
+    function renderSim(key) {
+      const s = SIM_SCENES[key];
+      document.getElementById('sim-cmd-text').textContent = s.cmd;
+      const exitEl = document.getElementById('sim-exit');
+      exitEl.textContent = s.exit;
+      exitEl.className = 'sim-exit' + (s.exitClass ? ' ' + s.exitClass : '');
+      document.getElementById('sim-output').innerHTML = s.html;
+    }
+    document.querySelectorAll('#sim-tabs .sim-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#sim-tabs .sim-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        renderSim(btn.dataset.cmd);
+      });
+    });
+    renderSim('valid_pkg');
+
+    // ==================== 4-TAB USAGE EXPLORER ====================
+    const WORKFLOWS = {
+      lib: {
+        label: 'Blood Library API — Composable Schema & FieldRule validation',
+        hint: 'coagulate.validate_json / coagulate.to_json_schema',
+        code: `let schema = coagulate.Schema {
+    title: "UserSignup"
+    strict: true
+    fields: [
+        coagulate.FieldRule { name: "email", kind: .String, format: .Email }
+        coagulate.FieldRule { name: "username", kind: .String, format: .Slug, has_min_len: true, min_len: 3, has_max_len: true, max_len: 24 }
+        coagulate.FieldRule { name: "age", kind: .Int, has_min_val: true, min_val: 13.0, has_max_val: true, max_val: 130.0 }
+        coagulate.FieldRule { name: "plan", kind: .Enum, enum_values: ["free", "pro", "team"] }
+    ]
+}
+
+let rep = coagulate.validate_json(schema, raw_json)
+if !rep.valid {
+    for issue in rep.issues {
+        std.sys.Stdio.eprintln("\${issue.path} [\${issue.code}]: \${issue.message}")
+    }
+}
+
+// Compile the exact same Blood schema to JSON Schema 2020-12:
+let json_schema = coagulate.to_json_schema(schema)`,
+      },
+      aorta: {
+        label: 'Pairs with aorta — Validate HTTP request bodies & return 422 JSON reports',
+        hint: 'aorta.dispatch + coagulate.validate_json',
+        code: `fn signup_handler(req: aorta.Request) -> aorta.Response {
+    let schema = coagulate.user_signup_schema()
+    let rep = coagulate.validate_json(schema, req.body)
+
+    if !rep.valid {
+        return aorta.json_response(422, std.json.encode(rep))
+    }
+
+    aorta.json_response(201, "{\\"created\\":true,\\"checked_fields\\":" + rep.checked_fields.to_str() + "}")
+}
+
+// Export matching JSON Schema 2020-12 for your OpenAPI 3.1 /docs spec:
+//   coagulate schema user -o docs/schemas/user.schema.json`,
+      },
+      cli: {
+        label: 'CLI & CI Gate — Validate JSON files in CI pipelines with structured exit codes',
+        hint: 'coagulate check / coagulate schema / coagulate format',
+        code: `# Validate a JSON file in CI (exits 0 on valid, 1 on any schema violation)
+coagulate check package registry-entry.json
+
+# Emit machine-readable JSON report for PR comments & bots
+coagulate check user signup.json --json
+
+# Generate JSON Schema 2020-12 for IDE autocomplete & OpenAPI 3.1
+coagulate schema package -o docs/schemas/package.schema.json
+
+# Test individual strings against built-in zero-regex formats
+coagulate format email jared@blood.dev
+coagulate format uuid 550e8400-e29b-41d4-a716-446655440000
+coagulate format semver 1.0.0-rc1`,
+      },
+      mcp: {
+        label: 'coagulate mcp — JSON-RPC 2.0 stdio server for Claude Code, Cursor & Antigravity',
+        hint: 'Exposes coagulate_validate, coagulate_json_schema & coagulate_check_format',
+        code: `{
+  "mcpServers": {
+    "coagulate": {
+      "command": "coagulate",
+      "args": ["mcp"]
+    }
+  }
+}
+
+// Available MCP tools:
+// - coagulate_validate     { schema, json }    -> Full ValidationReport with all issues
+// - coagulate_json_schema  { schema }          -> JSON Schema 2020-12 document
+// - coagulate_check_format { format, value }   -> { format, valid }`,
+      },
+    };
+
+    function showWorkflow(key) {
+      const wf = WORKFLOWS[key];
+      document.getElementById('wf-label').textContent = wf.label;
+      document.getElementById('wf-hint').textContent = wf.hint;
+      document.getElementById('wf-code').textContent = wf.code;
+      document.getElementById('wf-copy').dataset.copy = wf.code;
+    }
+    document.querySelectorAll('#wf-tabs .mut-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#wf-tabs .mut-tab').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        showWorkflow(btn.dataset.wf);
+      });
+    });
+    showWorkflow('lib');
+
+    // Copy buttons
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(btn.dataset.copy);
+          const orig = btn.textContent;
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => btn.textContent = orig, 1500);
+        } catch {}
+      };
+    });
+
+    // ==================== BLOOD PUDDLE HOVER TRACKING ====================
+    function attachPuddles() {
+      document.querySelectorAll('.card, .btn, .sim-btn, .mut-tab, .nav-cta, .copy-btn, .suite-card').forEach(el => {
+        el.classList.add('puddle-target');
+        el.addEventListener('mousemove', e => {
+          const r = el.getBoundingClientRect();
+          el.style.setProperty('--mx', `${e.clientX - r.left}px`);
+          el.style.setProperty('--my', `${e.clientY - r.top}px`);
+        });
+      });
+    }
+    attachPuddles();
+
+    // ==================== CUSTOM BLOOD-DROP CURSOR + FX CANVAS ====================
+    const fxCanvas = document.getElementById('fx-canvas');
+    const fx = fxCanvas.getContext('2d');
+    const cursorEl = document.getElementById('blood-cursor');
+
+    function resizeFx() {
+      fxCanvas.width = window.innerWidth;
+      fxCanvas.height = window.innerHeight;
+    }
+    resizeFx();
+    window.addEventListener('resize', resizeFx);
+
+    let mx = window.innerWidth / 2, my = window.innerHeight / 2;
+    let cx = mx, cy = my;
+    let lastTrail = 0;
+
+    const drops = [];
+    const rings = [];
+
+    function spawnBloodSplash(x, y, count = 22) {
+      rings.push({ x, y, r: 6, maxR: 54, alpha: 0.85 });
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+        const speed = 2.4 + Math.random() * 8.5;
+        drops.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 2.2,
+          r: 2.0 + Math.random() * 4.8,
+          gravity: 0.28 + Math.random() * 0.18,
+          drag: 0.96,
+          alpha: 0.95,
+          fade: 0.016 + Math.random() * 0.014,
+          bright: Math.random() < 0.35,
+        });
+      }
+    }
+
+    function spawnTrailDrop(x, y) {
+      drops.push({
+        x: x + (Math.random() - 0.5) * 6,
+        y: y + 10 + (Math.random() - 0.5) * 4,
+        vx: (Math.random() - 0.5) * 0.6,
+        vy: 0.6 + Math.random() * 1.1,
+        r: 1.4 + Math.random() * 2.2,
+        gravity: 0.07,
+        drag: 0.98,
+        alpha: 0.7,
+        fade: 0.028,
+        bright: false,
+      });
+    }
+
+    window.addEventListener('mousemove', e => {
+      mx = e.clientX;
+      my = e.clientY;
+      const now = performance.now();
+      if (now - lastTrail > 45) {
+        spawnTrailDrop(mx, my);
+        lastTrail = now;
+      }
+      const hovering = e.target.closest('a, button, .card, .mut-tab, .sim-btn, .suite-card, #syringe-nav');
+      cursorEl.classList.toggle('hovering', Boolean(hovering));
+    });
+
+    window.addEventListener('mousedown', e => {
+      cursorEl.classList.add('clicking');
+      spawnBloodSplash(e.clientX, e.clientY, 22);
+    });
+    window.addEventListener('mouseup', () => {
+      cursorEl.classList.remove('clicking');
+    });
+
+    function animateFx() {
+      const dx = mx - cx;
+      const dy = my - cy;
+      cx += dx * 0.36;
+      cy += dy * 0.36;
+      const tilt = Math.max(-28, Math.min(28, dx * 1.15));
+      cursorEl.style.transform = `translate3d(${cx}px, ${cy}px, 0) translate(-50%, -18%) rotate(${tilt.toFixed(1)}deg)`;
+
+      fx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+      for (let i = rings.length - 1; i >= 0; i--) {
+        const rg = rings[i];
+        rg.r += (rg.maxR - rg.r) * 0.22;
+        rg.alpha -= 0.045;
+        if (rg.alpha <= 0) { rings.splice(i, 1); continue; }
+        fx.beginPath();
+        fx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+        fx.strokeStyle = `rgba(225, 29, 72, ${rg.alpha.toFixed(3)})`;
+        fx.lineWidth = 2.5;
+        fx.stroke();
+      }
+
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        d.vx *= d.drag;
+        d.vy = d.vy * d.drag + d.gravity;
+        d.x += d.vx;
+        d.y += d.vy;
+        d.alpha -= d.fade;
+        if (d.alpha <= 0) { drops.splice(i, 1); continue; }
+
+        fx.save();
+        fx.globalAlpha = Math.max(0, d.alpha);
+        fx.fillStyle = d.bright ? '#fb7185' : '#e11d48';
+        fx.shadowColor = 'rgba(225, 29, 72, 0.75)';
+        fx.shadowBlur = 8;
+        fx.beginPath();
+        fx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        fx.fill();
+
+        if (d.r > 2.6) {
+          fx.fillStyle = 'rgba(255, 241, 242, 0.65)';
+          fx.beginPath();
+          fx.arc(d.x - d.r * 0.3, d.y - d.r * 0.3, d.r * 0.28, 0, Math.PI * 2);
+          fx.fill();
+        }
+        fx.restore();
+      }
+
+      requestAnimationFrame(animateFx);
+    }
+    animateFx();
+
+    // ==================== SYRINGE-TUBE SCROLLBAR ====================
+    const syrTicks = document.getElementById('syr-ticks');
+    for (let i = 10; i >= 0; i--) {
+      const row = document.createElement('div');
+      const isMajor = i % 2 === 0;
+      row.className = 'syr-tick ' + (isMajor ? 'major' : 'minor');
+      row.innerHTML = (isMajor ? `<span class="syr-tick-lbl">${i}</span>` : '') + '<span class="syr-tick-line"></span>';
+      syrTicks.appendChild(row);
+    }
+
+    const syrBarrel = document.getElementById('syr-barrel');
+    const syrLiquid = document.getElementById('syr-liquid');
+    const syrStopper = document.getElementById('syr-stopper');
+    const syrCap = document.getElementById('syr-cap');
+    const syrPct = document.getElementById('syr-pct');
+
+    function updateSyringe() {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      const frac = Math.max(0, Math.min(1, window.scrollY / maxScroll));
+      const fillPct = 8 + frac * 88;
+      syrLiquid.style.height = `${fillPct.toFixed(1)}%`;
+      syrStopper.style.bottom = `${fillPct.toFixed(1)}%`;
+      const plungeY = frac * 14;
+      syrCap.style.transform = `translateY(${plungeY.toFixed(1)}px)`;
+      syrPct.textContent = `${(frac * 10).toFixed(1)} mL`;
+    }
+    window.addEventListener('scroll', updateSyringe, { passive: true });
+    updateSyringe();
+
+    let draggingSyringe = false;
+    function scrubSyringe(clientY) {
+      const rect = syrBarrel.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      window.scrollTo({ top: frac * maxScroll, behavior: 'auto' });
+    }
+    syrBarrel.addEventListener('mousedown', e => {
+      draggingSyringe = true;
+      scrubSyringe(e.clientY);
+      e.preventDefault();
+    });
+    window.addEventListener('mousemove', e => {
+      if (draggingSyringe) scrubSyringe(e.clientY);
+    });
+    window.addEventListener('mouseup', () => {
+      draggingSyringe = false;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Blood
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh -o install.sh
+          sh install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Test, check, lint, and build coagulate
+        run: |
+          blood --version
+          blood test
+          blood check
+          blood lint
+          blood build -o coagulate
+          ./coagulate --version
+          ./coagulate schema package -o /tmp/package.schema.json
+          python3 -c 'import json; d=json.load(open("/tmp/package.schema.json")); assert "2020-12" in d["$schema"]'
+          ./coagulate format email dev@blood-lang.org

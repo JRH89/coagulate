@@ -1,0 +1,86 @@
+namespace coagulate
+
+/// Built-in schema: Blood Package Registry submission (`package`).
+pub fn package_schema() -> Schema {
+    Schema {
+        title: "BloodPackage"
+        description: "Validated Blood package entry for bloodbank / awesome-blood"
+        strict: true
+        fields: [
+            FieldRule {
+                name: "name"
+                kind: .String
+                required: true
+                has_min_len: true
+                min_len: 2
+                has_max_len: true
+                max_len: 48
+                format: .Slug
+                description: "Lowercase package slug (e.g. coagulate)"
+            }
+            FieldRule {
+                name: "version"
+                kind: .String
+                required: true
+                format: .Semver
+                description: "Semantic version (MAJOR.MINOR.PATCH)"
+            }
+            FieldRule {
+                name: "repo_url"
+                kind: .String
+                required: true
+                format: .Url
+                prefix: "https://github.com/"
+                description: "Public GitHub repository URL"
+            }
+            FieldRule {
+                name: "category"
+                kind: .Enum
+                required: true
+                enum_values: ["Libraries", "Developer Tools", "Command Line", "Media", "Games"]
+                description: "Ecosystem category"
+            }
+            FieldRule {
+                name: "zero_deps"
+                kind: .Bool
+                required: false
+                description: "Whether the package uses only Blood std"
+            }
+            FieldRule {
+                name: "author"
+                kind: .Object
+                required: true
+                description: "Package maintainer contact"
+                nested: [
+                    FieldRule { name: "handle", kind: .String, required: true, has_min_len: true, min_len: 2, has_max_len: true, max_len: 39 }
+                    FieldRule { name: "email", kind: .String, required: true, format: .Email }
+                ]
+            }
+        ]
+    }
+}
+
+/// Built-in schema: User signup API payload (`user`).
+pub fn user_signup_schema() -> Schema {
+    Schema {
+        title: "UserSignup"
+        description: "Validated HTTP signup payload (pairs with aorta)"
+        strict: true
+        fields: [
+            FieldRule { name: "id", kind: .String, required: false, format: .Uuid, description: "Optional client UUID" }
+            FieldRule { name: "email", kind: .String, required: true, format: .Email, description: "User email address" }
+            FieldRule { name: "username", kind: .String, required: true, has_min_len: true, min_len: 3, has_max_len: true, max_len: 24, format: .Slug }
+            FieldRule { name: "age", kind: .Int, required: true, has_min_val: true, min_val: 13.0, has_max_val: true, max_val: 130.0 }
+            FieldRule { name: "plan", kind: .Enum, required: true, enum_values: ["free", "pro", "team"] }
+            FieldRule { name: "birth_date", kind: .String, required: false, format: .IsoDate }
+        ]
+    }
+}
+
+/// Resolves a built-in preset schema by name (`package` or `user`).
+pub fn resolve_preset(name: str) -> Schema fails { CoagulateError } {
+    let s = to_lower_ascii(name.trim())
+    if s == "package" || s == "pkg" { return package_schema() }
+    if s == "user" || s == "signup" { return user_signup_schema() }
+    fail CoagulateError { message: "unknown preset schema '$name' (available: package, user)" }
+}

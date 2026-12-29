@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "UserSignup",
+  "description": "Validated HTTP signup payload (pairs with aorta)",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Optional client UUID",
+      "format": "uuid"
+    },
+    "email": {
+      "type": "string",
+      "description": "User email address",
+      "format": "email"
+    },
+    "username": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 24,
+      "format": "slug"
+    },
+    "age": {
+      "type": "integer",
+      "minimum": 13,
+      "maximum": 130
+    },
+    "plan": {
+      "type": "string",
+      "enum": [
+        "free",
+        "pro",
+        "team"
+      ]
+    },
+    "birth_date": {
+      "type": "string",
+      "format": "date"
+    }
+  },
+  "required": [
+    "email",
+    "username",
+    "age",
+    "plan"
+  ],
+  "additionalProperties": false
+}

@@ -1,0 +1,264 @@
+namespace coagulate
+
+priv fn add_issue(mut issues: Vec<ValidationIssue>, path: str, code: str, message: str) {
+    issues.push(ValidationIssue {
+        path: path.clone()
+        code: code.clone()
+        message: message.clone()
+    })
+}
+
+priv fn validate_object_fields(
+    cur: std.json.Cursor,
+    prefix: str,
+    rules: [FieldRule],
+    strict: bool,
+    mut issues: Vec<ValidationIssue>,
+    mut checked: u64,
+) {
+    // Verify cursor is a JSON object
+    let k_res = try cur.kind()
+    let .Ok(kind) = k_res else {
+        add_issue(mut issues, prefix, "invalid_json", "expected a valid JSON object")
+        return
+    }
+    if kind != .Object {
+        add_issue(mut issues, prefix, "invalid_type", "expected JSON object")
+        return
+    }
+
+    // Strict mode: flag unknown fields
+    if strict {
+        let allowed: Set<str> = Set.new()
+        for r in rules {
+            let _ = allowed.insert(r.name.clone())
+        }
+        let scan = cur
+        while true {
+            let f_res = try scan.next_field()
+            let .Ok(.Some(field)) = f_res else { break }
+            let key = std.text.from_utf8_slice(field.key_raw) ?? ""
+            if !allowed.contains(key) {
+                add_issue(mut issues, "$prefix.$key", "unknown_field", "unexpected field '$key' in strict schema")
+            }
+        }
+    }
+
+    // Validate each declared rule
+    for rule in rules {
+        checked += 1
+        let fpath = "$prefix.${rule.name}"
+        let opt_res = try cur.opt_field(rule.name)
+        let .Ok(opt_val) = opt_res else {
+            add_issue(mut issues, fpath, "invalid_json", "malformed JSON around field '${rule.name}'")
+            continue
+        }
+        let .Some(vcur) = opt_val else {
+            if rule.required {
+                add_issue(mut issues, fpath, "required", "missing required field '${rule.name}'")
+            }
+            continue
+        }
+
+        let vk_res = try vcur.kind()
+        let .Ok(vkind) = vk_res else {
+            add_issue(mut issues, fpath, "invalid_json", "malformed value for '${rule.name}'")
+            continue
+        }
+        if vkind == .Null {
+            if rule.required {
+                add_issue(mut issues, fpath, "required", "field '${rule.name}' cannot be null")
+            }
+            continue
+        }
+
+        match rule.kind {
+            .String => {
+                let .Ok(sv) = (try vcur.as_str()) else {
+                    add_issue(mut issues, fpath, "invalid_type", "expected string")
+                    continue
+                }
+                if rule.has_min_len && sv.len() < rule.min_len {
+                    add_issue(mut issues, fpath, "too_small", "length ${sv.len()} is shorter than minimum ${rule.min_len}")
+                }
+                if rule.has_max_len && sv.len() > rule.max_len {
+                    add_issue(mut issues, fpath, "too_big", "length ${sv.len()} exceeds maximum ${rule.max_len}")
+                }
+                if !rule.prefix.is_empty() && !sv.starts_with(rule.prefix) {
+                    add_issue(mut issues, fpath, "invalid_prefix", "must start with '${rule.prefix}'")
+                }
+                if !rule.suffix.is_empty() && !sv.ends_with(rule.suffix) {
+                    add_issue(mut issues, fpath, "invalid_suffix", "must end with '${rule.suffix}'")
+                }
+                if rule.format != .Any && !check_string_format(rule.format, sv) {
+                    add_issue(mut issues, fpath, "invalid_format", "must be a valid ${format_name(rule.format)}")
+                }
+            }
+            .Enum => {
+                let .Ok(sv) = (try vcur.as_str()) else {
+                    add_issue(mut issues, fpath, "invalid_type", "expected enum string")
+                    continue
+                }
+                if !rule.enum_values.contains(sv) {
+                    let allowed_txt = std.text.join(rule.enum_values, ", ")
+                    add_issue(mut issues, fpath, "invalid_enum", "'$sv' is not one of: $allowed_txt")
+                }
+            }
+            .Int => {
+                let .Ok(iv) = (try vcur.as_i64()) else {
+                    add_issue(mut issues, fpath, "invalid_type", "expected integer")
+                    continue
+                }
+                let fv = iv.to_f64()
+                if rule.has_min_val && fv < rule.min_val {
+                    add_issue(mut issues, fpath, "too_small", "value $iv is less than minimum ${fmt_f64_clean(rule.min_val)}")
+                }
+                if rule.has_max_val && fv > rule.max_val {
+                    add_issue(mut issues, fpath, "too_big", "value $iv exceeds maximum ${fmt_f64_clean(rule.max_val)}")
+                }
+            }
+            .Number => {
+                let .Ok(fv) = (try vcur.as_f64()) else {
+                    add_issue(mut issues, fpath, "invalid_type", "expected number")
+                    continue
+                }
+                if rule.has_min_val && fv < rule.min_val {
+                    add_issue(mut issues, fpath, "too_small", "value ${fmt_f64_clean(fv)} is less than minimum ${fmt_f64_clean(rule.min_val)}")
+                }
+                if rule.has_max_val && fv > rule.max_val {
+                    add_issue(mut issues, fpath, "too_big", "value ${fmt_f64_clean(fv)} exceeds maximum ${fmt_f64_clean(rule.max_val)}")
+                }
+            }
+            .Bool => {
+                if (try vcur.as_bool()).is_err() {
+                    add_issue(mut issues, fpath, "invalid_type", "expected boolean")
+                }
+            }
+            .Array => {
+                if vkind != .Array {
+                    add_issue(mut issues, fpath, "invalid_type", "expected array")
+                    continue
+                }
+                let count: u64 = 0
+                let acur = vcur
+                while true {
+                    let elem = try acur.next_elem()
+                    let .Ok(.Some(_)) = elem else { break }
+                    count += 1
+                }
+                if rule.has_min_len && count < rule.min_len {
+                    add_issue(mut issues, fpath, "too_small", "array length $count is less than minimum ${rule.min_len}")
+                }
+                if rule.has_max_len && count > rule.max_len {
+                    add_issue(mut issues, fpath, "too_big", "array length $count exceeds maximum ${rule.max_len}")
+                }
+            }
+            .Object => {
+                if vkind != .Object {
+                    add_issue(mut issues, fpath, "invalid_type", "expected object")
+                    continue
+                }
+                if !rule.nested.is_empty() {
+                    validate_object_fields(vcur, fpath, rule.nested.view_of(), strict, mut issues, mut checked)
+                }
+            }
+        }
+    }
+}
+
+/// Validates a JSON document against `schema`, collecting all field-level issues in one pass.
+pub fn validate_json(schema: Schema, json_text: str) -> ValidationReport {
+    let issues: Vec<ValidationIssue> = []
+    let checked: u64 = 0
+    let trimmed = json_text.trim()
+    if trimmed.is_empty() {
+        add_issue(mut issues, "$", "invalid_json", "input JSON is empty")
+        return ValidationReport { valid: false, schema: schema.title.clone(), checked_fields: 0, issues }
+    }
+    let raw = std.bytes.of_str(trimmed)
+    let cur = std.json.Cursor.new(raw.view_of())
+    validate_object_fields(cur, "$", schema.fields.view_of(), schema.strict, mut issues, mut checked)
+    ValidationReport {
+        valid: issues.is_empty()
+        schema: schema.title.clone()
+        checked_fields: checked
+        issues
+    }
+}
+
+priv fn push_rule_schema(mut out: std.bytes.Bytes, r: FieldRule, strict: bool) {
+    out.push_str("{\"type\":")
+    std.json.push_str(mut out, field_type_json(r.kind))
+    if !r.description.is_empty() {
+        out.push_str(",\"description\":")
+        std.json.push_str(mut out, r.description)
+    }
+    if r.kind == .String {
+        if r.has_min_len { out.push_str(",\"minLength\":${r.min_len}") }
+        if r.has_max_len { out.push_str(",\"maxLength\":${r.max_len}") }
+        let fname = format_name(r.format)
+        if !fname.is_empty() {
+            out.push_str(",\"format\":")
+            std.json.push_str(mut out, fname)
+        }
+    } else if r.kind == .Enum && !r.enum_values.is_empty() {
+        out.push_str(",\"enum\":[")
+        for i in 0..r.enum_values.len() {
+            if i > 0 { out.push_byte(',') }
+            std.json.push_str(mut out, r.enum_values[i])
+        }
+        out.push_byte(']')
+    } else if r.kind == .Int || r.kind == .Number {
+        if r.has_min_val { out.push_str(",\"minimum\":${fmt_f64_clean(r.min_val)}") }
+        if r.has_max_val { out.push_str(",\"maximum\":${fmt_f64_clean(r.max_val)}") }
+    } else if r.kind == .Array {
+        if r.has_min_len { out.push_str(",\"minItems\":${r.min_len}") }
+        if r.has_max_len { out.push_str(",\"maxItems\":${r.max_len}") }
+    } else if r.kind == .Object && !r.nested.is_empty() {
+        push_object_properties(mut out, r.nested.view_of(), strict)
+    }
+    out.push_byte('}')
+}
+
+priv fn push_object_properties(mut out: std.bytes.Bytes, rules: [FieldRule], strict: bool) {
+    out.push_str(",\"properties\":{")
+    for i in 0..rules.len() {
+        if i > 0 { out.push_byte(',') }
+        std.json.push_str(mut out, rules[i].name)
+        out.push_byte(':')
+        push_rule_schema(mut out, rules[i], strict)
+    }
+    out.push_byte('}')
+
+    let reqs: Vec<str> = []
+    for r in rules {
+        if r.required { reqs.push(r.name.clone()) }
+    }
+    if !reqs.is_empty() {
+        out.push_str(",\"required\":[")
+        for i in 0..reqs.len() {
+            if i > 0 { out.push_byte(',') }
+            std.json.push_str(mut out, reqs[i])
+        }
+        out.push_byte(']')
+    }
+    if strict {
+        out.push_str(",\"additionalProperties\":false")
+    }
+}
+
+/// Compiles a `Schema` into a pretty-printed JSON Schema 2020-12 document (OpenAPI 3.1 & MCP ready).
+pub fn to_json_schema(schema: Schema) -> str {
+    let out = std.bytes.Bytes.with_capacity(2048)
+    out.push_str("{\"$$schema\":\"https://json-schema.org/draft/2020-12/schema\",\"title\":")
+    std.json.push_str(mut out, schema.title)
+    if !schema.description.is_empty() {
+        out.push_str(",\"description\":")
+        std.json.push_str(mut out, schema.description)
+    }
+    out.push_str(",\"type\":\"object\"")
+    push_object_properties(mut out, schema.fields.view_of(), schema.strict)
+    out.push_byte('}')
+    let compact = out.to_str() ?? "{}"
+    std.json.format_pretty(compact) ?? compact
+}

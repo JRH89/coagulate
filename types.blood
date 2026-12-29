@@ -1,0 +1,148 @@
+namespace coagulate
+
+pub const VERSION: str = "1.0.0"
+
+pub struct CoagulateError {
+    pub message: str
+}
+
+@derive(Copy, Eq)
+pub enum FieldType {
+    String
+    Int
+    Number
+    Bool
+    Enum
+    Array
+    Object
+}
+
+@derive(Copy, Eq)
+pub enum StringFormat {
+    Any
+    Email
+    Url
+    Uuid
+    IsoDate
+    Slug
+    Semver
+}
+
+pub struct FieldRule {
+    pub name: str
+    pub kind: FieldType = .String
+    pub required: bool = true
+    pub has_min_len: bool = false
+    pub min_len: u64 = 0
+    pub has_max_len: bool = false
+    pub max_len: u64 = 0
+    pub has_min_val: bool = false
+    pub min_val: f64 = 0.0
+    pub has_max_val: bool = false
+    pub max_val: f64 = 0.0
+    pub format: StringFormat = .Any
+    pub enum_values: Vec<str> = []
+    pub prefix: str = ""
+    pub suffix: str = ""
+    pub description: str = ""
+    pub nested: Vec<FieldRule> = []
+}
+
+pub struct Schema {
+    pub title: str
+    pub description: str = ""
+    pub strict: bool = false
+    pub fields: Vec<FieldRule> = []
+}
+
+@derive(std.Json)
+pub struct ValidationIssue {
+    pub path: str = "$"
+    pub code: str = ""
+    pub message: str = ""
+}
+
+@derive(std.Json)
+pub struct ValidationReport {
+    pub valid: bool = true
+    pub schema: str = ""
+    pub checked_fields: u64 = 0
+    pub issues: Vec<ValidationIssue> = []
+}
+
+pub fn field_type_json(k: FieldType) -> str {
+    match k {
+        .String => "string"
+        .Int => "integer"
+        .Number => "number"
+        .Bool => "boolean"
+        .Enum => "string"
+        .Array => "array"
+        .Object => "object"
+    }
+}
+
+pub fn format_name(f: StringFormat) -> str {
+    match f {
+        .Any => ""
+        .Email => "email"
+        .Url => "uri"
+        .Uuid => "uuid"
+        .IsoDate => "date"
+        .Slug => "slug"
+        .Semver => "semver"
+    }
+}
+
+pub fn parse_format(raw: str) -> StringFormat fails { CoagulateError } {
+    let s = to_lower_ascii(raw.trim())
+    if s == "any" || s.is_empty() { return .Any }
+    if s == "email" { return .Email }
+    if s == "url" || s == "uri" { return .Url }
+    if s == "uuid" { return .Uuid }
+    if s == "date" || s == "iso_date" || s == "isodate" { return .IsoDate }
+    if s == "slug" { return .Slug }
+    if s == "semver" { return .Semver }
+    fail CoagulateError { message: "unknown format '$raw' (expected: email, url, uuid, date, slug, semver)" }
+}
+
+pub fn to_lower_ascii(s: str) -> str {
+    let bytes = std.bytes.of_str(s)
+    let out = std.bytes.Bytes.with_capacity(bytes.len())
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b >= 65 && b <= 90 { out.push_byte(b + 32) } else { out.push_byte(b) }
+    }
+    out.to_str() ?? s.clone()
+}
+
+pub fn slice_str(s: str, start: u64, end: u64) -> str {
+    let bytes = std.bytes.of_str(s)
+    let lo = std.num.min(start, bytes.len())
+    let hi = std.num.min(end, bytes.len())
+    if lo >= hi { return "" }
+    let out = std.bytes.Bytes.with_capacity(hi - lo)
+    out.push_bytes(bytes.view_of()[lo..hi])
+    out.to_str() ?? ""
+}
+
+pub fn fmt_f64_clean(v: f64) -> str {
+    let neg = v < 0.0
+    let av = if neg { -v } else { v }
+    let scaled = (av * 100.0 + 0.5).to_u64()
+    let whole = scaled / 100
+    let frac = scaled % 100
+    let out = std.bytes.Bytes.with_capacity(24)
+    if neg && scaled > 0 { out.push_byte('-') }
+    out.push_u64(whole)
+    if frac > 0 {
+        out.push_byte('.')
+        if frac % 10 == 0 {
+            out.push_u64(frac / 10)
+        } else {
+            if frac < 10 { out.push_byte('0') }
+            out.push_u64(frac)
+        }
+    }
+    out.to_str() ?? "0"
+}

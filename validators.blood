@@ -1,0 +1,133 @@
+namespace coagulate
+
+priv fn is_digit(b: u8) -> bool { b >= 48 && b <= 57 }
+priv fn is_lower(b: u8) -> bool { b >= 97 && b <= 122 }
+priv fn is_upper(b: u8) -> bool { b >= 65 && b <= 90 }
+priv fn is_hex(b: u8) -> bool { is_digit(b) || (b >= 97 && b <= 102) || (b >= 65 && b <= 70) }
+
+/// Validates an email address (`local@domain.tld`, no spaces, non-empty parts).
+pub fn is_valid_email(s: str) -> bool {
+    if s.len() < 5 || s.len() > 254 || s.contains(" ") || s.contains("\t") || s.contains("\n") {
+        return false
+    }
+    let at = s.find("@") ?? s.len()
+    if at == 0 || at + 3 >= s.len() { return false }
+    let rest = slice_str(s, at + 1, s.len())
+    if rest.contains("@") { return false }
+    let dot = rest.find(".") ?? rest.len()
+    if dot == 0 || dot + 2 >= rest.len() { return false }
+    if rest.starts_with(".") || rest.ends_with(".") || rest.contains("..") { return false }
+    true
+}
+
+/// Validates an `http://` or `https://` URL with a non-empty host.
+pub fn is_valid_url(s: str) -> bool {
+    if s.contains(" ") || s.contains("\n") || s.contains("\t") { return false }
+    let rest = if s.starts_with("https://") {
+        slice_str(s, 8, s.len())
+    } else if s.starts_with("http://") {
+        slice_str(s, 7, s.len())
+    } else {
+        return false
+    }
+    if rest.is_empty() || rest.starts_with("/") || rest.starts_with(".") { return false }
+    let slash = rest.find("/") ?? rest.len()
+    let host = slice_str(rest, 0, slash)
+    if host.is_empty() { return false }
+    host == "localhost" || host.starts_with("localhost:") || host.contains(".")
+}
+
+/// Validates a canonical 36-char UUID (`8-4-4-4-12` hex digits).
+pub fn is_valid_uuid(s: str) -> bool {
+    let bytes = std.bytes.of_str(s)
+    if bytes.len() != 36 { return false }
+    for i in 0..36 {
+        let b = bytes[i]
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if b != 45 { return false }
+        } else if !is_hex(b) {
+            return false
+        }
+    }
+    true
+}
+
+/// Validates an ISO-8601 calendar date (`YYYY-MM-DD`).
+pub fn is_valid_iso_date(s: str) -> bool {
+    let bytes = std.bytes.of_str(s)
+    if bytes.len() != 10 { return false }
+    if bytes[4] != 45 || bytes[7] != 45 { return false }
+    for i in 0..10 {
+        if i != 4 && i != 7 && !is_digit(bytes[i]) { return false }
+    }
+    let m = std.num.parse_u64(slice_str(s, 5, 7)) ?? 0
+    let d = std.num.parse_u64(slice_str(s, 8, 10)) ?? 0
+    m >= 1 && m <= 12 && d >= 1 && d <= 31
+}
+
+/// Validates a lowercase URL/package slug (`[a-z0-9-]+`, no leading/trailing/double hyphens).
+pub fn is_valid_slug(s: str) -> bool {
+    let bytes = std.bytes.of_str(s)
+    if bytes.is_empty() { return false }
+    if bytes[0] == 45 || bytes[bytes.len() - 1] == 45 { return false }
+    let prev_dash = false
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b == 45 {
+            if prev_dash { return false }
+            prev_dash = true
+        } else if is_lower(b) || is_digit(b) {
+            prev_dash = false
+        } else {
+            return false
+        }
+    }
+    true
+}
+
+/// Validates a Semantic Version (`MAJOR.MINOR.PATCH` with optional `-prerelease`).
+pub fn is_valid_semver(s: str) -> bool {
+    let core = s.clone()
+    let dash = core.find("-") ?? core.len()
+    if dash < core.len() {
+        let pre = slice_str(core, dash + 1, core.len())
+        if pre.is_empty() { return false }
+        core = slice_str(core, 0, dash)
+    }
+    let parts = core.split(".")
+    if parts.len() != 3 { return false }
+    for p in parts {
+        if p.is_empty() { return false }
+        let bytes = std.bytes.of_str(p)
+        for i in 0..bytes.len() {
+            if !is_digit(bytes[i]) { return false }
+        }
+    }
+    true
+}
+
+/// Checks a string against a `StringFormat`.
+pub fn check_string_format(fmt: StringFormat, s: str) -> bool {
+    match fmt {
+        .Any => true
+        .Email => is_valid_email(s)
+        .Url => is_valid_url(s)
+        .Uuid => is_valid_uuid(s)
+        .IsoDate => is_valid_iso_date(s)
+        .Slug => is_valid_slug(s)
+        .Semver => is_valid_semver(s)
+    }
+}
+
+/// Returns true if every character in `s` is printable ASCII (sanity helper).
+pub fn is_ascii_identifier(s: str) -> bool {
+    let bytes = std.bytes.of_str(s)
+    if bytes.is_empty() { return false }
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if !(is_lower(b) || is_upper(b) || is_digit(b) || b == 95 || b == 45) {
+            return false
+        }
+    }
+    true
+}

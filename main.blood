@@ -1,0 +1,164 @@
+namespace coagulate
+
+@derive(Copy, Eq)
+priv enum Cmd {
+    Check
+    SchemaCmd
+    FormatCheck
+    Mcp
+    Help
+    Version
+}
+
+priv struct CliArgs {
+    cmd: Cmd = .Help
+    arg1: str = ""
+    arg2: str = ""
+    out_path: str = ""
+    json_out: bool = false
+}
+
+priv fn help_text() -> str {
+    let out = std.bytes.Bytes.with_capacity(1200)
+    out.push_str("coagulate v$VERSION — Zod-Style Runtime Schema Validation & JSON Schema 2020-12 for Blood\n\n")
+    out.push_str("USAGE:\n")
+    out.push_str("  coagulate check  <package|user> <JSON|FILE> [--json]   Validate JSON payload against schema\n")
+    out.push_str("  coagulate schema <package|user> [-o schema.json]       Emit JSON Schema 2020-12 document\n")
+    out.push_str("  coagulate format <FORMAT> <VALUE>                      Test a value against email|url|uuid|date|slug|semver\n")
+    out.push_str("  coagulate mcp                                          Start JSON-RPC 2.0 MCP stdio server\n\n")
+    out.push_str("OPTIONS:\n")
+    out.push_str("  --json                Emit structured JSON validation report\n")
+    out.push_str("  -o, --out <FILE>      Write JSON Schema output to file\n")
+    out.push_str("  -h, --help            Show this help\n")
+    out.push_str("  -V, --version         Show version\n")
+    out.to_str() ?? ""
+}
+
+priv fn parse_cli(args: [str]) -> CliArgs fails { CoagulateError } {
+    let out = CliArgs {}
+    if args.len() == 0 { return out }
+    let first = args[0]
+    if first == "check" || first == "validate" { out.cmd = .Check }
+    else if first == "schema" { out.cmd = .SchemaCmd }
+    else if first == "format" || first == "fmt" { out.cmd = .FormatCheck }
+    else if first == "mcp" { out.cmd = .Mcp; return out }
+    else if first == "help" || first == "-h" || first == "--help" { out.cmd = .Help; return out }
+    else if first == "version" || first == "-V" || first == "--version" { out.cmd = .Version; return out }
+    else { fail CoagulateError { message: "unknown command '$first' (try `coagulate --help`)" } }
+
+    let pos: u64 = 0
+    let i: u64 = 1
+    while i < args.len() {
+        let a = args[i]
+        if a == "-h" || a == "--help" { out.cmd = .Help; return out }
+        else if a == "-V" || a == "--version" { out.cmd = .Version; return out }
+        else if a == "--json" { out.json_out = true }
+        else if a == "-o" || a == "--out" {
+            i += 1
+            if i >= args.len() { fail CoagulateError { message: "$a requires a file path" } }
+            out.out_path = args[i].clone()
+        } else if a.starts_with("-") {
+            fail CoagulateError { message: "unknown option '$a'" }
+        } else {
+            if pos == 0 { out.arg1 = a.clone() }
+            else if pos == 1 { out.arg2 = a.clone() }
+            pos += 1
+        }
+        i += 1
+    }
+    out
+}
+
+priv fn write_stdout(s: str) needs { std.sys.Stdio } {
+    let raw = std.bytes.of_str(s)
+    if (try std.sys.Stdio.write_out(raw.view_of())).is_err() {
+        std.sys.Stdio.eprintln("coagulate: failed to write stdout")
+    }
+}
+
+priv fn run_cli() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let raw_args = std.os.args()
+    let cli = parse_cli(raw_args.view_of()) catch {
+        CoagulateError { message } => {
+            std.sys.Stdio.eprintln("coagulate: error: $message")
+            return 2
+        }
+    }
+
+    match cli.cmd {
+        .Help => { write_stdout(help_text()); return 0 }
+        .Version => { write_stdout("coagulate $VERSION\n"); return 0 }
+        .Mcp => return run_mcp_server()
+        .SchemaCmd => {
+            let sname = if cli.arg1.is_empty() { "package" } else { cli.arg1.clone() }
+            let schema = resolve_preset(sname) catch {
+                CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
+            }
+            let js = to_json_schema(schema)
+            if cli.out_path.is_empty() {
+                write_stdout("$js\n")
+                return 0
+            }
+            std.sys.write_text(cli.out_path, "$js\n") catch {
+                std.sys.IoError { .. } => { std.sys.Stdio.eprintln("coagulate: failed to write '${cli.out_path}'"); return 1 }
+            }
+            write_stdout("wrote ${cli.out_path} (${js.len()} bytes)\n")
+            return 0
+        }
+        .FormatCheck => {
+            if cli.arg1.is_empty() || cli.arg2.is_empty() {
+                std.sys.Stdio.eprintln("coagulate: usage: coagulate format <email|url|uuid|date|slug|semver> <VALUE>")
+                return 2
+            }
+            let fmt = parse_format(cli.arg1) catch {
+                CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
+            }
+            let ok = check_string_format(fmt, cli.arg2)
+            let badge = if ok { "✓ valid" } else { "✗ invalid" }
+            write_stdout("$badge ${cli.arg1}: ${cli.arg2}\n")
+            return if ok { 0 } else { 1 }
+        }
+        .Check => {
+            if cli.arg1.is_empty() || cli.arg2.is_empty() {
+                std.sys.Stdio.eprintln("coagulate: usage: coagulate check <package|user> <JSON|FILE>")
+                return 2
+            }
+            let schema = resolve_preset(cli.arg1) catch {
+                CoagulateError { message } => { std.sys.Stdio.eprintln("coagulate: error: $message"); return 2 }
+            }
+            let payload = cli.arg2.clone()
+            let is_file = std.sys.Fs.exists(payload) ?? false
+            if is_file {
+                payload = std.sys.Fs.read_text(payload) catch {
+                    std.sys.IoError { .. } => { std.sys.Stdio.eprintln("coagulate: failed to read file '${cli.arg2}'"); return 1 }
+                    std.Malformed { .. } => { std.sys.Stdio.eprintln("coagulate: file '${cli.arg2}' is not valid UTF-8"); return 1 }
+                }
+            }
+            let rep = validate_json(schema, payload)
+            if cli.json_out {
+                let buf = std.bytes.Bytes.with_capacity(512)
+                std.json.encode_pretty_into(rep, std.json.PrettyOptions { indent: 2 }, mut buf)
+                buf.push_byte('\n')
+                write_stdout(buf.to_str() ?? "{}\n")
+                return if rep.valid { 0 } else { 1 }
+            }
+            if rep.valid {
+                write_stdout("✓ valid ${rep.schema} (${rep.checked_fields} fields checked, 0 issues)\n")
+                return 0
+            }
+            let out = std.bytes.Bytes.with_capacity(512)
+            out.push_str("✗ invalid ${rep.schema} (${rep.issues.len()} issue(s)):\n")
+            for iss in rep.issues {
+                out.push_str("  ${iss.path} [${iss.code}]: ${iss.message}\n")
+            }
+            write_stdout(out.to_str() ?? "")
+            return 1
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        run_cli()
+    }
+}

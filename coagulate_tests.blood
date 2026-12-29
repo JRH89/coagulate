@@ -1,0 +1,68 @@
+namespace coagulate
+
+test "built-in format validators cover email, url, uuid, iso_date, slug, and semver" {
+    assert(is_valid_email("dev@blood-lang.org"))
+    assert(!is_valid_email("not-an-email"))
+    assert(!is_valid_email("a@b"))
+
+    assert(is_valid_url("https://github.com/JRH89/coagulate"))
+    assert(is_valid_url("http://localhost:8080/health"))
+    assert(!is_valid_url("ftp://example.com"))
+
+    assert(is_valid_uuid("550e8400-e29b-41d4-a716-446655440000"))
+    assert(!is_valid_uuid("550e8400-e29b-41d4-a716-notauuid"))
+
+    assert(is_valid_iso_date("2026-12-29"))
+    assert(!is_valid_iso_date("2026-13-01"))
+    assert(!is_valid_iso_date("29-12-2026"))
+
+    assert(is_valid_slug("blood-dev-tools"))
+    assert(!is_valid_slug("Bad_Slug!"))
+    assert(!is_valid_slug("-leading"))
+
+    assert(is_valid_semver("1.0.0"))
+    assert(is_valid_semver("0.0.25-alpha.1"))
+    assert(!is_valid_semver("v1.0"))
+}
+
+test "validate_json passes valid nested BloodPackage payload" {
+    let payload = "{\"name\":\"coagulate\",\"version\":\"1.0.0\",\"repo_url\":\"https://github.com/JRH89/coagulate\",\"category\":\"Libraries\",\"zero_deps\":true,\"author\":{\"handle\":\"JRH89\",\"email\":\"dev@example.com\"}}"
+    let rep = validate_json(package_schema(), payload)
+    assert(rep.valid)
+    assert(rep.issues.is_empty())
+    assert(rep.checked_fields == 8)
+}
+
+test "validate_json collects all field-level errors including nested and strict unknown fields" {
+    let bad = "{\"name\":\"Bad_Name\",\"version\":\"1.0\",\"repo_url\":\"http://gitlab.com/x\",\"category\":\"Other\",\"extra_key\":1,\"author\":{\"handle\":\"a\",\"email\":\"nope\"}}"
+    let rep = validate_json(package_schema(), bad)
+    assert(!rep.valid)
+    assert(rep.issues.len() >= 6)
+
+    let has_unknown = false
+    let has_nested_email = false
+    for iss in rep.issues {
+        if iss.path == "$.extra_key" && iss.code == "unknown_field" { has_unknown = true }
+        if iss.path == "$.author.email" && iss.code == "invalid_format" { has_nested_email = true }
+    }
+    assert(has_unknown)
+    assert(has_nested_email)
+}
+
+test "validate_json checks int bounds and malformed JSON" {
+    let bad_user = "{\"email\":\"ok@example.com\",\"username\":\"alice\",\"age\":9,\"plan\":\"enterprise\"}"
+    let rep = validate_json(user_signup_schema(), bad_user)
+    assert(!rep.valid)
+    assert(rep.issues.len() == 2)
+
+    let broken = validate_json(user_signup_schema(), "{broken")
+    assert(!broken.valid)
+}
+
+test "to_json_schema emits valid JSON Schema 2020-12" {
+    let js = to_json_schema(package_schema())
+    assert(js.contains("2020-12/schema"))
+    assert(js.contains("\"title\": \"BloodPackage\""))
+    assert(js.contains("\"additionalProperties\": false"))
+    assert(js.contains("\"format\": \"email\""))
+}

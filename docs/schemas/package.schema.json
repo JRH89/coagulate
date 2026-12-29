@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BloodPackage",
+  "description": "Validated Blood package entry for bloodbank / awesome-blood",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Lowercase package slug (e.g. coagulate)",
+      "minLength": 2,
+      "maxLength": 48,
+      "format": "slug"
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version (MAJOR.MINOR.PATCH)",
+      "format": "semver"
+    },
+    "repo_url": {
+      "type": "string",
+      "description": "Public GitHub repository URL",
+      "format": "uri"
+    },
+    "category": {
+      "type": "string",
+      "description": "Ecosystem category",
+      "enum": [
+        "Libraries",
+        "Developer Tools",
+        "Command Line",
+        "Media",
+        "Games"
+      ]
+    },
+    "zero_deps": {
+      "type": "boolean",
+      "description": "Whether the package uses only Blood std"
+    },
+    "author": {
+      "type": "object",
+      "description": "Package maintainer contact",
+      "properties": {
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 39
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        }
+      },
+      "required": [
+        "handle",
+        "email"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name",
+    "version",
+    "repo_url",
+    "category",
+    "author"
+  ],
+  "additionalProperties": false
+}
