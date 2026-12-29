@@ -170,6 +170,7 @@ Coagulate is part of a pure-Blood, zero-dependency developer tooling suite:
 
 | Tool | Purpose | Links |
 |---|---|---|
+| **[plasma](https://jrh89.github.io/plasma/)** | Pure-Blood UI component kit & design system (`shadcn/ui` for Blood) | [GitHub](https://github.com/JRH89/plasma) · [Landing Page](https://jrh89.github.io/plasma/) |
 | **[coagulate](https://jrh89.github.io/coagulate/)** | Zod-style runtime JSON schema validation & JSON Schema 2020-12 generator *(this repo)* | [GitHub](https://github.com/JRH89/coagulate) · [Landing Page](https://jrh89.github.io/coagulate/) · [Live Schema](./docs/schemas/package.schema.json) |
 | **[aorta](https://jrh89.github.io/aorta/)** | Pure-Blood HTTP router, middleware pipeline & OpenAPI 3.1 framework | [GitHub](https://github.com/JRH89/aorta) · [Landing Page](https://jrh89.github.io/aorta/) · [Live `/docs`](https://jrh89.github.io/aorta/demo/) |
 | **[ekg](https://jrh89.github.io/ekg/)** | Pure-Blood SVG & terminal charting library + CLI + MCP server | [GitHub](https://github.com/JRH89/ekg) · [Landing Page](https://jrh89.github.io/ekg/) |
